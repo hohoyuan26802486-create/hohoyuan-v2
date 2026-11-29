@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>禾禾園 - 業務神速報價系統 V7.0</title>
+    <title>禾禾園 - 業務神速報價系統 V7.1</title>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
     <style>
         :root { --primary: #1a73e8; --success: #28a745; --danger: #d93025; --purple: #6a1b9a; --text-main: #3c4043; --bg-gray: #f8f9fa; }
@@ -56,7 +56,7 @@
 <div id="loadingOverlay"><div class="spinner"></div><div id="loadingText" style="font-weight:bold; color:#1a73e8;">處理中...</div></div>
 
 <div class="container top-nav">
-    <div style="font-size:20px; font-weight:bold;">💼 禾禾園 · 專業彈性報價系統 V7.0</div>
+    <div style="font-size:20px; font-weight:bold;">💼 禾禾園 · 專業彈性報價系統 V7.1</div>
     <div style="display:flex; flex-wrap: wrap; gap:10px;">
         <span id="saveStatus" style="font-size:14px; color:#aaa; margin-right:15px; align-self:center;"></span>
         <button class="btn btn-warning" onclick="openInventoryRiskSummary()">⚠️ 效期/庫存檢視</button>
@@ -289,7 +289,7 @@
     let globalAlerts = [];
     let globalCloudDraftsData = {};
     let currentCloudDraftId = "";
-    let clientAliasMap = {}; // clientName -> array of alias items
+    let clientAliasMap = {};
 
     const PRICING_RULES = { 'A': { markup: 1.08 }, 'B': { markup: 1.10 }, 'C': { markup: 1.12 }, 'D': { markup: 1.15 }, 'E': { markup: 1.05 } };
     const COMMON_UNITS = ['盒', '包', '箱', '袋', '罐', '斤', 'kg', '桶', '磅', '兩', 'g'];
@@ -603,6 +603,59 @@
         } finally {
             hideLoading();
         }
+    }
+
+    function rematchItemFromCatalog(itemId) {
+        let item = quoteCart.find(i => i.id === itemId);
+        if (!item) return;
+        if (!db.Products || db.Products.length <= 1) {
+            return alert("⚠️ 尚未載入商品資料庫，請先按右上角「🔄 同步雲端資料」。");
+        }
+
+        let queryText = String(item.clientAliasName || item.name || "").trim();
+        if (queryText.includes(" - ")) {
+            let parts = queryText.split(" - ");
+            queryText = parts[parts.length - 1].trim();
+        }
+
+        let matchRes = findBestProductMatch("", queryText);
+        if (!matchRes || !matchRes.product) {
+            let manualSearch = prompt(`找不到與「${queryText}」高度相符的商品，請輸入正確品名或關鍵字搜尋：`, queryText);
+            if (!manualSearch || !manualSearch.trim()) return;
+            matchRes = findBestProductMatch("", manualSearch.trim());
+        }
+
+        if (!matchRes || !matchRes.product) {
+            return alert("❌ 資料庫中仍找不到相符品項，建議改用「➕ 手動增加品項」或「⬆️ 更新資料庫成本」。");
+        }
+
+        let p = matchRes.product;
+        let newNo = String(p[0] || "").trim();
+        let newName = String(p[1] || "").trim();
+        let newSpec = String(p[2] || "").trim();
+        let newCost = Number(p[3]) || 0;
+        let newUnit = String(p[6] || item.unit || "包").trim();
+
+        let currentLevel = document.getElementById('qLevel').value;
+        let taxType = document.getElementById('qTaxType').value;
+        let rule = PRICING_RULES[currentLevel] || PRICING_RULES['E'];
+        let multiplier = (taxType === "含稅") ? (rule.markup * 1.05) : rule.markup;
+
+        item.no = newNo;
+        item.name = newNo ? (newNo + " - " + newName) : newName;
+        if (!item.clientAliasName) {
+            item.clientAliasName = newName;
+        }
+        item.spec = newSpec;
+        item.baseCost = newCost;
+        item.cost = newCost / (item.divider || 1);
+        item.unit = COMMON_UNITS.includes(newUnit) ? newUnit : "包";
+        item.price = Math.round(item.cost * multiplier);
+        item.basePrice = item.price * (item.divider || 1);
+        item.isLoadedHistory = false;
+
+        renderCart();
+        alert(`✅ 已自動對應商品庫：\n${item.name}\n成本：$${newCost}｜建議單價：$${item.price}`);
     }
 
     function handleExcelImport(event) {
@@ -1494,8 +1547,11 @@
                 <td style="text-align:center; color:#777; font-weight:bold; font-size:16px;">${index + 1}</td>
                 <td>
                     <b>${item.name}</b><br><small style="color:#777;">${safeSpec}</small>
-                    <input type="text" class="alias-input" placeholder="客戶專屬報價品名（留空則用原品名）..." value="${safeAlias}" onchange="updateCart(${item.id}, 'clientAliasName', this.value)">
-                    <button type="button" class="btn btn-outline" style="padding:2px 8px; font-size:11px; margin-top:4px; color:#6a1b9a; border-color:#6a1b9a;" onclick="saveItemAsClientAlias(${item.id})">⭐ 存為客戶專屬品名</button>
+                    <input type="text" class="alias-input" placeholder="客戶專屬報價品名（或輸入正確品名後點重抓）..." value="${safeAlias}" onchange="updateCart(${item.id}, 'clientAliasName', this.value)">
+                    <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
+                        <button type="button" class="btn btn-outline" style="padding:2px 8px; font-size:11px; color:#6a1b9a; border-color:#6a1b9a;" onclick="saveItemAsClientAlias(${item.id})">⭐ 存為客戶專屬品名</button>
+                        <button type="button" class="btn btn-outline" style="padding:2px 8px; font-size:11px; color:#1a73e8; border-color:#1a73e8;" onclick="rematchItemFromCatalog(${item.id})">🔍 重抓料號/成本</button>
+                    </div>
                 </td>
                 <td>
                     <div style="display:flex; gap:5px; margin-bottom: 8px;">
