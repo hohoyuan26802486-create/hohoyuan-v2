@@ -86,6 +86,9 @@
         .ac-body strong { color:var(--text-main); }
         .btn-outline { flex:1; padding:10px; border:1px solid var(--danger); background:#fff; color:var(--danger); border-radius:10px; font-size:14px; font-weight:700; cursor:pointer; }
         .btn-fill { flex:1; padding:10px; border:none; background:var(--success); color:#fff; border-radius:10px; font-size:14px; font-weight:700; cursor:pointer; }
+        .btn-del-sm { border:none; background:var(--danger-bg); color:var(--danger); font-size:12px; font-weight:700; padding:4px 8px; border-radius:8px; cursor:pointer; }
+        .btn-del-sm:active { opacity:.75; }
+        .btn-del-modal { padding:10px 14px; border:none; background:var(--danger); color:#fff; border-radius:10px; font-size:14px; font-weight:700; cursor:pointer; }
 
         .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:1000; display:none; justify-content:center; align-items:flex-end; }
         .modal-content { background:#fff; width:100%; max-width:480px; max-height:92vh; border-top-left-radius:24px; border-top-right-radius:24px; display:flex; flex-direction:column; overflow:hidden; animation:slideUp .25s ease-out; }
@@ -200,7 +203,13 @@
     <!-- 視圖 2：簽核中心 -->
     <div id="viewApproval" class="view-section">
         <div style="padding:20px;">
-            <div class="section-header"><h3 class="section-title">簽核中心</h3><span style="font-size:12px;font-weight:700;color:var(--text-sub);" id="approvalStats">待審核 0</span></div>
+            <div class="section-header">
+                <h3 class="section-title">簽核中心</h3>
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <span style="font-size:12px;font-weight:700;color:var(--text-sub);" id="approvalStats">待審核 0</span>
+                    <button class="btn-del-sm" onclick="batchDeleteOldApprovals()">🧹 清理舊月份</button>
+                </div>
+            </div>
             <div class="tabs">
                 <div class="tab active" onclick="filterApproval('all',this)">全部</div>
                 <div class="tab" onclick="filterApproval('leave',this)">請假</div>
@@ -479,7 +488,9 @@ function approvalCardHtml(r, showHint) {
     const s = parseDate(r[5]), e = parseDate(r[6]);
     const dStr = `${pad(s.getMonth() + 1)}/${pad(s.getDate())} ${pad(s.getHours())}:${pad(s.getMinutes())}` + (showHint ? ` ~ ${pad(e.getHours())}:${pad(e.getMinutes())}` : "");
     const urgent = /病|補登/.test(r[4]), enc = encodeURIComponent(JSON.stringify(r));
-    return `<div class="card approval-card ${urgent ? 'high-risk' : ''}" onclick="openApprovalModal('${enc}')"><div class="ac-header"><div class="ac-name">${r[2]} <span class="ac-dept">${r[3]}</span></div><div class="ac-type ${urgent ? 'urgent' : ''}">${r[4]}</div></div><div class="ac-body"><div><strong>時間：</strong>${dStr}</div><div style="margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>事由：</strong>${r[7]}</div>${showHint ? `<div style="font-size:11px;margin-top:8px;color:var(--info);">狀態：${r[8]} ｜ 📍 點擊查看風險評估與處理</div>` : ''}</div></div>`;
+    const safeLabel = `${r[2]} ${r[4]} (${pad(s.getMonth() + 1)}/${pad(s.getDate())})`.replace(/'/g, "");
+    const delBtn = `<button class="btn-del-sm" onclick="event.stopPropagation();deleteLeaveRecord('${r[0]}','${safeLabel}')">🗑️</button>`;
+    return `<div class="card approval-card ${urgent ? 'high-risk' : ''}" onclick="openApprovalModal('${enc}')"><div class="ac-header"><div class="ac-name">${r[2]} <span class="ac-dept">${r[3]}</span></div><div style="display:flex;align-items:center;gap:6px;"><div class="ac-type ${urgent ? 'urgent' : ''}">${r[4]}</div>${delBtn}</div></div><div class="ac-body"><div><strong>時間：</strong>${dStr}</div><div style="margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>事由：</strong>${r[7]}</div>${showHint ? `<div style="font-size:11px;margin-top:8px;color:var(--info);">狀態：${r[8]} ｜ 📍 點擊查看風險評估與處理</div>` : ''}</div></div>`;
 }
 function renderHomeApprovals() {
     $('homeApprovalContainer').innerHTML = pendingApprovals.length ? pendingApprovals.slice(0, 3).map(r => approvalCardHtml(r, false)).join('') : '<div style="text-align:center;padding:20px;color:var(--text-light);font-weight:bold;">✅ 所有事項皆已處理完畢</div>';
@@ -505,8 +516,49 @@ function openApprovalModal(encodedData) {
     const riskHtml = /病|事/.test(type) ? `<div class="risk-box"><div class="risk-title" style="color:#B06000;">📌 系統風險提示</div><div class="risk-item">⚠️ 系統判讀：${type} ${days} 日</div><div class="risk-item">📎 證明文件：${proofHtml}</div><div class="risk-item">📌 目前簽核階段：${curSt}</div></div>` : (proof && String(proof).startsWith("http") ? `<div style="margin-top:10px;font-size:13px;">📎 附件：${proofHtml}</div>` : "");
     openModal("簽核詳細評估",
         `<div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;"><div style="width:50px;height:50px;border-radius:50%;background:var(--info-bg);color:var(--info);display:flex;justify-content:center;align-items:center;font-size:20px;font-weight:bold;">${name[0]}</div><div><div style="font-size:18px;font-weight:900;color:var(--navy);">${name}</div><div style="font-size:12px;color:var(--text-sub);">${dept}</div></div></div><div style="background:#F8F9FA;padding:15px;border-radius:12px;margin-bottom:10px;"><div style="font-size:12px;color:var(--text-light);">申請類別</div><div style="font-size:16px;font-weight:bold;margin-bottom:10px;">${type}</div><div style="font-size:12px;color:var(--text-light);">申請時段</div><div style="font-size:14px;font-weight:bold;margin-bottom:10px;">${dStr}</div><div style="font-size:12px;color:var(--text-light);">請假事由</div><div style="font-size:14px;font-weight:bold;">${reason}</div></div>${riskHtml}`,
-        `<button class="btn-outline" onclick="processApproval('${id}','已退回')">駁回申請</button><button class="btn-fill" onclick="processApproval('${id}','${nextState}')">${btnText}</button>`
+        `<button class="btn-del-modal" onclick="deleteLeaveRecord('${id}','${name} ${type}')">🗑️ 刪除</button><button class="btn-outline" onclick="processApproval('${id}','已退回')">駁回申請</button><button class="btn-fill" onclick="processApproval('${id}','${nextState}')">${btnText}</button>`
     );
+}
+
+async function deleteLeaveRecord(id, label) {
+    const ok = await Swal.fire({
+        title: '確定刪除此筆紀錄？',
+        html: `<div style="font-size:14px;color:#555;">將永久從資料庫刪除：<br><b>${label || id}</b><br><span style="font-size:12px;color:#999;">（不會發送退回通知）</span></div>`,
+        icon: 'warning', showCancelButton: true, confirmButtonText: '確認刪除', cancelButtonText: '取消', confirmButtonColor: '#D93025'
+    });
+    if (!ok.isConfirmed) return;
+    showLoading("刪除紀錄中...");
+    try {
+        const text = await fetchApi({ action: "deleteLeave", id: String(id).trim(), key: currentKey });
+        if (text.includes("Success")) { Swal.fire('已刪除', '該筆申請單已從資料庫移除！', 'success'); closeModal(); loadSecureData(); }
+        else Swal.fire('刪除失敗', text, 'error');
+    } catch (e) { Swal.fire('網路連線錯誤', e.message, 'error'); }
+    finally { hideLoading(); }
+}
+
+async function batchDeleteOldApprovals() {
+    const now = new Date(), startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const oldList = pendingApprovals.filter(r => { const d = parseDate(r[5]); return !isNaN(d) && d.getTime() < startOfThisMonth; });
+    if (!oldList.length) return Swal.fire('很乾淨！', '目前沒有早於本月的過期待簽核單據。', 'info');
+    const preview = oldList.slice(0, 8).map(r => { const d = parseDate(r[5]); return `• ${r[2]}｜${r[4]} (${pad(d.getMonth() + 1)}/${pad(d.getDate())})`; }).join('<br>') + (oldList.length > 8 ? `<br>...等共 ${oldList.length} 筆` : '');
+    const ok = await Swal.fire({
+        title: `清理 ${oldList.length} 筆舊月份待簽單？`,
+        html: `<div style="text-align:left;font-size:13px;max-height:200px;overflow-y:auto;background:#F8F9FA;padding:10px;border-radius:8px;">${preview}</div><div style="font-size:12px;color:#D93025;margin-top:8px;">將永久從資料庫刪除這些過期單據（不會發通知）。</div>`,
+        icon: 'warning', showCancelButton: true, confirmButtonText: `全部刪除 (${oldList.length})`, cancelButtonText: '取消', confirmButtonColor: '#D93025'
+    });
+    if (!ok.isConfirmed) return;
+    showLoading(`正在清理 0 / ${oldList.length}...`);
+    let okCount = 0;
+    try {
+        for (let i = 0; i < oldList.length; i++) {
+            $('loadingText').innerText = `正在清理 ${i + 1} / ${oldList.length}...`;
+            const text = await fetchApi({ action: "deleteLeave", id: String(oldList[i][0]).trim(), key: currentKey });
+            if (text.includes("Success")) okCount++;
+        }
+        Swal.fire('清理完成', `已成功刪除 ${okCount} / ${oldList.length} 筆過期單據！`, 'success');
+        loadSecureData();
+    } catch (e) { Swal.fire('部分失敗', `已刪除 ${okCount} 筆，錯誤：${e.message}`, 'error'); loadSecureData(); }
+    finally { hideLoading(); }
 }
 
 async function processApproval(id, status) {
