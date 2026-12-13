@@ -34,9 +34,8 @@
         .ai-msg { max-width:90%; padding:10px 13px; border-radius:14px; font-size:13px; line-height:1.55; white-space:pre-wrap; word-break:break-word; }
         .ai-msg.boss { align-self:flex-end; background:var(--navy); color:#fff; border-bottom-right-radius:4px; }
         .ai-msg.bot { align-self:flex-start; background:#fff; color:var(--text-main); border-bottom-left-radius:4px; box-shadow:0 2px 6px rgba(0,0,0,.05); }
-        .ai-chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; scrollbar-width:none; }
-        .ai-chips::-webkit-scrollbar { display:none; }
-        .ai-chip { padding:6px 11px; border-radius:999px; background:#fff; border:1px solid #D8E0E8; color:var(--navy); font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer; }
+        .ai-chips { display:flex; flex-wrap:wrap; gap:6px; padding-bottom:4px; margin-bottom:8px; }
+        .ai-chip { padding:6px 10px; border-radius:999px; background:#fff; border:1px solid #D8E0E8; color:var(--navy); font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer; }
         .ai-chip:active { background:var(--info-bg); }
         .ai-input-row { display:flex; gap:8px; align-items:center; }
         .ai-input-row input { flex:1; margin:0; padding:12px 14px; }
@@ -287,7 +286,7 @@
         <div style="padding:18px;">
             <div class="section-header" style="margin-bottom:10px;">
                 <h3 class="section-title">🤖 小胖達 AI 戰情中心</h3>
-                <a class="section-link" onclick="loadAIMonitor()">🔄 刷新</a>
+                <a class="section-link" id="btnRefreshAi" onclick="loadAIMonitor(true)">🔄 刷新</a>
             </div>
             <div class="tabs">
                 <div class="tab active" onclick="switchAiSubTab('aiChatPane',this)">🐼 直連小胖達</div>
@@ -303,10 +302,9 @@
                     <div class="ai-chip" onclick="sendAiQuick('早報')">☀️ 今日早報</div>
                     <div class="ai-chip" onclick="sendAiQuick('AI體檢')">🩺 AI 自我體檢</div>
                     <div class="ai-chip" onclick="sendAiQuick('查銷售規則')">📢 查銷售規則</div>
-                    <div class="ai-chip" onclick="sendAiQuick('派工看板')">📋 派工看板</div>
+                    <div class="ai-chip" onclick="$('aiFileInput').click()">🎨 上傳照片/檔案</div>
                     <div class="ai-chip" onclick="sendAiQuick('開始模擬客戶 新客戶')">🎭 模擬新客戶</div>
                     <div class="ai-chip" onclick="sendAiQuick('結束模擬')">✅ 結束模擬</div>
-                    <div class="ai-chip" onclick="sendAiQuick('油品恢復正常')">🛢️ 解除缺油配給</div>
                 </div>
                 <div class="ai-chat-box" id="aiChatBox">
                     <div class="ai-msg bot">🐼 老闆好！這裡已直接串接小胖達（與 Telegram 同步同一套大腦）。<br>您可以直接下指令、點上方「📧 今日重要信件」看信箱重點，或點左下角「📎」上傳照片／影片／文件請設計部做 DM 或文書部整理檔案！</div>
@@ -892,11 +890,19 @@ function switchAiSubTab(paneId, el) {
     $(paneId).style.display = 'block';
 }
 
+function formatAiText(text) {
+    return escHtml(text)
+        .replace(/\*\*\*([^\n*]+)\*\*/g, '• <strong>$1</strong>')
+        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|\n)\*\s+/g, '$1• ');
+}
+
 function appendAiBubble(role, text) {
     const box = $('aiChatBox');
     const div = document.createElement('div');
     div.className = 'ai-msg ' + role;
-    div.textContent = text;
+    if (role === 'bot') div.innerHTML = formatAiText(text);
+    else div.textContent = text;
     box.appendChild(div);
     box.scrollTop = box.scrollHeight;
     return div;
@@ -1044,7 +1050,9 @@ async function sendAiCommand() {
     }
 }
 
-async function loadAIMonitor() {
+async function loadAIMonitor(showToast = false) {
+    const btn = $('btnRefreshAi');
+    if (btn && showToast) btn.textContent = '⏳ 更新中...';
     try {
         const res = await fetchWithRetry(`${QUOTATION_API_URL}?action=aiDashboard&days=7&t=${Date.now()}`);
         const d = await res.json();
@@ -1079,7 +1087,15 @@ async function loadAIMonitor() {
                 <div style="font-size:13px;font-weight:700;margin-bottom:6px;">${escHtml(l.summary)}</div>
                 <div>${(l.tags ? l.tags.split(/[、,]/).map(t => `<span class="ai-badge-chip">${escHtml(t)}</span>`).join('') : '')}${l.items ? `<span class="ai-badge-chip warn">📦 ${escHtml(l.items)}</span>` : ''}${l.isRepeat ? `<span class="ai-badge-chip err">🔁 重複提問</span>` : ''}</div>
             </div>`).join('') : '<div class="card" style="text-align:center;color:var(--text-light);">尚無對話紀錄</div>';
-    } catch {}
+
+        if (showToast) {
+            Swal.fire({ toast: true, position: 'top', icon: 'success', title: `AI 戰情已更新（今日 ${k.todayChats || 0} 筆對話）`, showConfirmButton: false, timer: 1800 });
+        }
+    } catch {
+        if (showToast) Swal.fire({ toast: true, position: 'top', icon: 'error', title: '刷新失敗，請稍後再試', showConfirmButton: false, timer: 1800 });
+    } finally {
+        if (btn) btn.textContent = '🔄 刷新';
+    }
 }
 
 async function closeAiCaseFromApp(caseId) {
