@@ -4,8 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>HOHO YUAN - 企業管理系統</title>
+    <meta name="apple-mobile-web-app-title" content="禾禾園戰情">
+    <meta name="theme-color" content="#263A52">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="icon-512.svg">
+    <link rel="apple-touch-icon" href="icon-512.svg">
+    <title>HOHO YUAN - 總裁全能戰情室</title>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <style>
@@ -24,6 +30,20 @@
         .form-control:focus { border-color:var(--navy); background:#fff; }
         .btn-primary { width:100%; padding:16px; background:var(--navy); color:#fff; border:none; border-radius:12px; font-size:16px; font-weight:700; cursor:pointer; transition:.2s; }
         .btn-primary:active { transform:scale(.98); }
+        .ai-chat-box { display:flex; flex-direction:column; gap:10px; max-height:46dvh; overflow-y:auto; padding:12px; background:#EEF2F6; border-radius:16px; margin-bottom:10px; }
+        .ai-msg { max-width:90%; padding:10px 13px; border-radius:14px; font-size:13px; line-height:1.55; white-space:pre-wrap; word-break:break-word; }
+        .ai-msg.boss { align-self:flex-end; background:var(--navy); color:#fff; border-bottom-right-radius:4px; }
+        .ai-msg.bot { align-self:flex-start; background:#fff; color:var(--text-main); border-bottom-left-radius:4px; box-shadow:0 2px 6px rgba(0,0,0,.05); }
+        .ai-chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; scrollbar-width:none; }
+        .ai-chips::-webkit-scrollbar { display:none; }
+        .ai-chip { padding:6px 11px; border-radius:999px; background:#fff; border:1px solid #D8E0E8; color:var(--navy); font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer; }
+        .ai-chip:active { background:var(--info-bg); }
+        .ai-input-row { display:flex; gap:8px; align-items:center; }
+        .ai-input-row input { flex:1; margin:0; padding:12px 14px; }
+        .ai-input-row button { width:auto; padding:12px 16px; white-space:nowrap; font-size:14px; }
+        .ai-badge-chip { display:inline-block; font-size:11px; font-weight:700; padding:3px 8px; border-radius:999px; background:var(--info-bg); color:var(--info); margin:2px 4px 2px 0; }
+        .ai-badge-chip.warn { background:var(--warning-bg); color:#B06000; }
+        .ai-badge-chip.err { background:var(--danger-bg); color:var(--danger); }
 
         .header { background:var(--navy); color:#fff; padding:18px 20px; display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; z-index:20; box-shadow:0 2px 10px rgba(0,0,0,.1); }
         .header-title { font-size:20px; font-weight:900; letter-spacing:1px; }
@@ -262,11 +282,73 @@
         </div>
     </div>
 
+    <!-- 視圖 5：AI 小胖達總控台與即時監控 -->
+    <div id="viewAI" class="view-section">
+        <div style="padding:18px;">
+            <div class="section-header" style="margin-bottom:10px;">
+                <h3 class="section-title">🤖 小胖達 AI 戰情中心</h3>
+                <a class="section-link" onclick="loadAIMonitor()">🔄 刷新</a>
+            </div>
+            <div class="tabs">
+                <div class="tab active" onclick="switchAiSubTab('aiChatPane',this)">🐼 直連小胖達</div>
+                <div class="tab" onclick="switchAiSubTab('aiDashPane',this);loadAIMonitor();">📊 監控體檢</div>
+                <div class="tab" onclick="switchAiSubTab('aiLogsPane',this);loadAIMonitor();">💬 即時對話</div>
+            </div>
+
+            <!-- 子頁 1：直接與小胖達對話下命令 -->
+            <div id="aiChatPane" class="ai-subpane">
+                <div id="aiSimBanner" style="display:none;background:var(--warning-bg);color:#8A5300;padding:8px 12px;border-radius:10px;font-size:12px;font-weight:700;margin-bottom:8px;"></div>
+                <div class="ai-chips">
+                    <div class="ai-chip" onclick="sendAiQuick('早報')">☀️ 今日早報</div>
+                    <div class="ai-chip" onclick="sendAiQuick('AI體檢')">🩺 AI 自我體檢</div>
+                    <div class="ai-chip" onclick="sendAiQuick('查銷售規則')">📢 查銷售規則</div>
+                    <div class="ai-chip" onclick="sendAiQuick('派工看板')">📋 派工看板</div>
+                    <div class="ai-chip" onclick="sendAiQuick('開始模擬客戶 新客戶')">🎭 模擬新客戶</div>
+                    <div class="ai-chip" onclick="sendAiQuick('結束模擬')">✅ 結束模擬</div>
+                    <div class="ai-chip" onclick="sendAiQuick('油品恢復正常')">🛢️ 解除缺油配給</div>
+                </div>
+                <div class="ai-chat-box" id="aiChatBox">
+                    <div class="ai-msg bot">🐼 老闆好！這裡已直接串接小胖達（與 Telegram 同步同一套大腦）。\n您可以直接下達指令：查早報、AI體檢、設定銷售規則、餵技能、查進貨成本，或點上方按鈕開始模擬客戶測試！</div>
+                </div>
+                <div class="ai-input-row">
+                    <input type="text" id="aiCmdInput" class="form-control" placeholder="輸入指令給小胖達（例如：AI體檢、查成本 沙拉油）" onkeydown="if(event.key==='Enter')sendAiCommand()">
+                    <button class="btn-primary" id="btnSendAi" onclick="sendAiCommand()">送出</button>
+                </div>
+            </div>
+
+            <!-- 子頁 2：AI 對話監控與自我體檢 -->
+            <div id="aiDashPane" class="ai-subpane" style="display:none;">
+                <div class="grid-6" style="margin-bottom:14px;">
+                    <div class="stat-box info"><div class="stat-label">今日對話</div><div class="stat-num" id="aiKToday">-</div></div>
+                    <div class="stat-box"><div class="stat-label">近7天對話</div><div class="stat-num" id="aiKPeriod">-</div></div>
+                    <div class="stat-box"><div class="stat-label">商品詢價</div><div class="stat-num" id="aiKPrice">-</div></div>
+                    <div class="stat-box warning"><div class="stat-label">待辦案件</div><div class="stat-num" id="aiKOpen">-</div></div>
+                    <div class="stat-box danger"><div class="stat-label">AI盲區</div><div class="stat-num" id="aiKErr">-</div></div>
+                    <div class="stat-box danger"><div class="stat-label">客訴異常</div><div class="stat-num" id="aiKComp">-</div></div>
+                </div>
+                <div class="card">
+                    <div style="font-size:14px;font-weight:900;color:var(--navy);margin-bottom:8px;">🚨 待追蹤業務／客訴案件</div>
+                    <div id="aiOpenCasesBox" style="font-size:13px;color:var(--text-sub);">載入中...</div>
+                </div>
+                <div class="card">
+                    <div style="font-size:14px;font-weight:900;color:var(--navy);margin-bottom:8px;">🏢 部門服務異常 ＆ 🩺 AI 盲區</div>
+                    <div id="aiAuditBox" style="font-size:13px;color:var(--text-sub);">載入中...</div>
+                </div>
+            </div>
+
+            <!-- 子頁 3：最近對話摘要與標籤 -->
+            <div id="aiLogsPane" class="ai-subpane" style="display:none;">
+                <div id="aiRecentLogsBox" style="font-size:13px;color:var(--text-sub);">載入中...</div>
+            </div>
+        </div>
+    </div>
+
     <div class="bottom-nav" id="mainNav" style="display:none;">
         <div class="nav-item active" onclick="switchNav('viewHome',this)"><div class="nav-icon">🏠</div>首頁</div>
         <div class="nav-item" onclick="switchNav('viewApproval',this)"><div class="nav-icon">📝</div>簽核<div class="nav-badge" id="navApproveBadge" style="display:none;">0</div></div>
         <div class="nav-item" onclick="switchNav('viewHR',this)"><div class="nav-icon">👥</div>人事</div>
         <div class="nav-item" onclick="switchNav('viewReport',this)"><div class="nav-icon">📊</div>報表</div>
+        <div class="nav-item" onclick="switchNav('viewAI',this);loadAIMonitor();"><div class="nav-icon">🤖</div>AI戰情<div class="nav-badge" id="navAiBadge" style="display:none;">0</div></div>
     </div>
 </div>
 
@@ -281,6 +363,9 @@
 <script>
 const ATTENDANCE_API_URL = "https://script.google.com/macros/s/AKfycbwpBQWJQfEPSZlcglHakr4pV6QXWrhi5xTZQIKqNC-XjkgDzWbegRqy-B5ENm3zdGohDQ/exec";
 const REPORT_API_URL = "https://script.google.com/macros/s/AKfycbzpmg2hyolDllQpCZQfYN0kYiEdwm0EfSfZRRDgA_dLgSdbLJ8rMwxEQ6Cg0EK3QuHbvg/exec";
+const QUOTATION_API_URL = "https://script.google.com/macros/s/AKfycbzDiyl5jnsgoRqcU9pGhrMwH5LkSotib35XVscJLxaQ2_UMtYrUURh_zY8fDDk7I1JY/exec";
+const BOT_CONSOLE_URL = "https://hohoyuan-ai-order-bot-79458582973.asia-east1.run.app/api/boss-console/command";
+const WEB_SIM_SESSION_ID = "app_" + (localStorage.getItem("hh_web_sid") || (() => { const id = Math.random().toString(36).slice(2, 10); localStorage.setItem("hh_web_sid", id); return id; })());
 
 let db = {}, attDataThisMonth = [], currentRole = "", currentKey = "", pendingApprovals = [];
 let globalReportOT = {}, globalReportLeave = { "病假": [], "事假": [], "特休": [] }, deptLeaveDetailMap = {};
@@ -786,6 +871,117 @@ function switchNav(viewId, el) {
 }
 function doLogout() {
     Swal.fire({ title: '登出系統', text: '確定要退出管理儀表板嗎？', icon: 'question', showCancelButton: true }).then(r => { if (r.isConfirmed) location.reload(); });
+}
+
+// ==========================================
+// 🤖 小胖達 AI 總控台 ＋ 即時監控體檢模組
+// ==========================================
+const escHtml = s => String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+function switchAiSubTab(paneId, el) {
+    document.querySelectorAll('#viewAI .tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.ai-subpane').forEach(p => p.style.display = 'none');
+    el.classList.add('active');
+    $(paneId).style.display = 'block';
+}
+
+function appendAiBubble(role, text) {
+    const box = $('aiChatBox');
+    const div = document.createElement('div');
+    div.className = 'ai-msg ' + role;
+    div.textContent = text;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+    return div;
+}
+
+function sendAiQuick(cmd) {
+    $('aiCmdInput').value = cmd;
+    sendAiCommand();
+}
+
+async function sendAiCommand() {
+    const inp = $('aiCmdInput');
+    const text = inp.value.trim();
+    if (!text) return;
+    if (!['gm888', 'cfo888', 'hoho999'].includes(currentKey)) {
+        Swal.fire('權限限制', '直連小胖達指令台僅限總經理或副總身分使用喔！', 'warning');
+        return;
+    }
+    inp.value = '';
+    appendAiBubble('boss', text);
+    const thinking = appendAiBubble('bot', '🐼 小胖達處理中...');
+    $('btnSendAi').disabled = true;
+    try {
+        const res = await fetch(BOT_CONSOLE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: currentKey, text, sessionId: WEB_SIM_SESSION_ID })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '指令執行失敗');
+        thinking.remove();
+        (data.replies || ['✅ 已完成']).forEach(r => appendAiBubble('bot', r));
+        const banner = $('aiSimBanner');
+        if (data.inSimMode) {
+            banner.style.display = 'block';
+            banner.textContent = `🎭 目前處於【LINE 模擬客戶模式】${data.simClient ? '（模擬：' + data.simClient + '）' : ''}｜輸入「結束模擬」切回戰情室`;
+        } else {
+            banner.style.display = 'none';
+        }
+    } catch (e) {
+        thinking.textContent = '⚠️ 連線失敗：' + e.message + '（若剛更新請等 2 分鐘後再試）';
+    } finally {
+        $('btnSendAi').disabled = false;
+    }
+}
+
+async function loadAIMonitor() {
+    try {
+        const res = await fetchWithRetry(`${QUOTATION_API_URL}?action=aiDashboard&days=7&t=${Date.now()}`);
+        const d = await res.json();
+        if (d.status !== 'ok') return;
+        const k = d.kpi || {};
+        $('aiKToday').innerText = k.todayChats || 0;
+        $('aiKPeriod').innerText = k.periodChats || 0;
+        $('aiKPrice').innerText = k.priceInquiries || 0;
+        $('aiKOpen').innerText = k.openCases || 0;
+        $('aiKErr').innerText = k.aiErrorCount || 0;
+        $('aiKComp').innerText = k.complaintCount || 0;
+        const badge = $('navAiBadge');
+        if (k.openCases > 0) { badge.style.display = 'block'; badge.innerText = k.openCases; }
+        else badge.style.display = 'none';
+
+        const cases = d.openCaseList || [];
+        $('aiOpenCasesBox').innerHTML = cases.length ? cases.map(c => `
+            <div style="padding:10px;border-radius:10px;background:#F8F9FA;border-left:4px solid ${c.elapsedHrs >= 4 ? 'var(--danger)' : 'var(--warning)'};margin-bottom:8px;">
+                <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-sub);margin-bottom:4px;"><b>${escHtml(c.caseId)}｜${escHtml(c.dept)}</b><span>已過 ${c.elapsedHrs}h</span></div>
+                <div style="font-size:13px;font-weight:700;color:var(--text-main);margin-bottom:6px;">${escHtml(c.customer)}：${escHtml(c.summary)}</div>
+                <button class="btn-fill" style="padding:6px 10px;font-size:12px;" onclick="closeAiCaseFromApp('${escHtml(c.caseId)}')">✅ 標記已聯絡結案</button>
+            </div>`).join('') : '<div style="text-align:center;padding:12px;color:var(--success);font-weight:700;">🎉 所有待辦案件皆已結案！</div>';
+
+        const deptHtml = (d.deptIssues || []).length ? (d.deptIssues || []).map(x => `<span class="ai-badge-chip err">${escHtml(x.name)} ${x.count}件</span>`).join('') : '<span style="color:var(--success);">✅ 近7天零部門異常</span>';
+        const blindHtml = (d.blindSpots || []).length ? (d.blindSpots || []).slice(0, 6).map(x => `<div style="padding:4px 0;border-bottom:1px dashed #eee;display:flex;justify-content:space-between;"><span>${escHtml(x.name)}</span><b>${x.count}次</b></div>`).join('') : '<div style="color:var(--success);">✅ 無明顯盲區</div>';
+        $('aiAuditBox').innerHTML = `<div style="margin-bottom:10px;"><div style="font-size:12px;font-weight:700;margin-bottom:4px;">部門異常：</div>${deptHtml}</div><div><div style="font-size:12px;font-weight:700;margin-bottom:4px;">AI 無法回答／轉人工主因：</div>${blindHtml}</div>`;
+
+        const logs = d.recentLogs || [];
+        $('aiRecentLogsBox').innerHTML = logs.length ? logs.slice(0, 25).map(l => `
+            <div class="card" style="padding:12px;margin-bottom:10px;border-left:4px solid ${l.aiError ? 'var(--danger)' : (l.needHuman ? 'var(--warning)' : 'var(--info)')};">
+                <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-sub);margin-bottom:4px;"><span>[${escHtml(l.channel)}] ${escHtml(l.customer)}</span><span>${escHtml(l.time)}</span></div>
+                <div style="font-size:13px;font-weight:700;margin-bottom:6px;">${escHtml(l.summary)}</div>
+                <div>${(l.tags ? l.tags.split(/[、,]/).map(t => `<span class="ai-badge-chip">${escHtml(t)}</span>`).join('') : '')}${l.items ? `<span class="ai-badge-chip warn">📦 ${escHtml(l.items)}</span>` : ''}${l.isRepeat ? `<span class="ai-badge-chip err">🔁 重複提問</span>` : ''}</div>
+            </div>`).join('') : '<div class="card" style="text-align:center;color:var(--text-light);">尚無對話紀錄</div>';
+    } catch {}
+}
+
+async function closeAiCaseFromApp(caseId) {
+    showLoading("更新案件狀態...");
+    try {
+        await fetchApi({ action: "updateAICaseStatus", caseId, status: "已結案" }, QUOTATION_API_URL);
+        await loadAIMonitor();
+        Swal.fire('已結案', `案件 ${caseId} 已標記結案！`, 'success');
+    } catch (e) { Swal.fire('錯誤', e.message, 'error'); }
+    finally { hideLoading(); }
 }
 </script>
 </body>

@@ -1,0 +1,18 @@
+{
+  "name": "禾禾園 總裁全能戰情室",
+  "short_name": "禾禾園戰情",
+  "start_url": "./admin_mobile.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#263A52",
+  "theme_color": "#263A52",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon-512.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
