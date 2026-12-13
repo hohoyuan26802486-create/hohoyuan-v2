@@ -312,11 +312,14 @@
                 <div class="ai-chat-box" id="aiChatBox">
                     <div class="ai-msg bot">🐼 老闆好！這裡已直接串接小胖達（與 Telegram 同步同一套大腦）。<br>您可以直接下指令、點上方「📧 今日重要信件」看信箱重點，或點左下角「📎」上傳照片／影片／文件請設計部做 DM 或文書部整理檔案！</div>
                 </div>
-                <div id="aiAttachPreview" style="display:none;background:#E8F0FE;color:var(--navy);padding:7px 12px;border-radius:10px;font-size:12px;font-weight:700;margin-bottom:8px;justify-content:space-between;align-items:center;">
-                    <span id="aiAttachLabel">📎 已選擇檔案</span>
-                    <span style="cursor:pointer;color:var(--danger);padding:0 6px;" onclick="clearAiUpload()">✕ 移除</span>
+                <div id="aiAttachPreview" style="display:none;background:#E8F0FE;color:var(--navy);padding:8px 10px;border-radius:10px;font-size:12px;font-weight:700;margin-bottom:8px;flex-direction:column;gap:6px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span id="aiAttachLabel">📎 已選擇檔案</span>
+                        <span style="cursor:pointer;color:var(--danger);padding:0 6px;" onclick="clearAiUpload()">✕ 全部移除</span>
+                    </div>
+                    <div id="aiThumbStrip" style="display:flex;gap:6px;overflow-x:auto;"></div>
                 </div>
-                <input type="file" id="aiFileInput" accept="image/*,video/*,.txt,.csv,.md,.json,.html,.htm,.pdf,.doc,.docx,.xls,.xlsx" style="display:none;" onchange="handleAiFileSelected(this)">
+                <input type="file" id="aiFileInput" multiple accept="image/*,video/*,.txt,.csv,.md,.json,.html,.htm,.pdf,.doc,.docx,.xls,.xlsx" style="display:none;" onchange="handleAiFileSelected(this)">
                 <div class="ai-input-row">
                     <button class="btn-primary" style="background:#5F6368;padding:12px 13px;" title="上傳照片/影片/文件" onclick="$('aiFileInput').click()">📎</button>
                     <input type="text" id="aiCmdInput" class="form-control" placeholder="輸入指令或上傳照片/檔案（如：幫我做成產品DM）" onkeydown="if(event.key==='Enter')sendAiCommand()">
@@ -916,15 +919,42 @@ function sendAiQuick(cmd) {
     sendAiCommand();
 }
 
-let pendingAiUpload = null; // { kind:'image'|'video'|'doc', name, photoBase64?, docText? }
+let pendingAiPhotos = []; // 最多 5 張 { name, base64 }
+let pendingAiDoc = null;  // { kind:'video'|'doc', name, docText }
 
 function clearAiUpload() {
-    pendingAiUpload = null;
+    pendingAiPhotos = [];
+    pendingAiDoc = null;
     if ($('aiFileInput')) $('aiFileInput').value = '';
     if ($('aiAttachPreview')) $('aiAttachPreview').style.display = 'none';
+    if ($('aiThumbStrip')) $('aiThumbStrip').innerHTML = '';
 }
 
-function compressImageToBase64(file, maxSide = 1280) {
+function removeAiPhotoAt(idx) {
+    pendingAiPhotos.splice(idx, 1);
+    renderAiUploadPreview();
+}
+
+function renderAiUploadPreview() {
+    const prev = $('aiAttachPreview'), lbl = $('aiAttachLabel'), strip = $('aiThumbStrip');
+    if (!pendingAiPhotos.length && !pendingAiDoc) {
+        prev.style.display = 'none';
+        strip.innerHTML = '';
+        return;
+    }
+    prev.style.display = 'flex';
+    const parts = [];
+    if (pendingAiPhotos.length) parts.push(`🖼️ 已選 ${pendingAiPhotos.length}/5 張照片`);
+    if (pendingAiDoc) parts.push(`${pendingAiDoc.kind === 'video' ? '🎬' : '📄'} ${pendingAiDoc.name}`);
+    lbl.textContent = parts.join(' ＋ ');
+    strip.innerHTML = pendingAiPhotos.map((p, i) => `
+        <div style="position:relative;flex-shrink:0;width:54px;height:54px;">
+            <img src="${p.base64}" style="width:54px;height:54px;object-fit:cover;border-radius:8px;border:1px solid #fff;">
+            <span onclick="removeAiPhotoAt(${i})" style="position:absolute;top:-5px;right:-5px;background:var(--danger);color:#fff;width:18px;height:18px;border-radius:50%;font-size:11px;display:flex;align-items:center;justify-content:center;cursor:pointer;">×</span>
+        </div>`).join('');
+}
+
+function compressImageToBase64(file, maxSide = 1024) {
     return new Promise((resolve, reject) => {
         const img = new Image();
         const url = URL.createObjectURL(file);
@@ -937,7 +967,7 @@ function compressImageToBase64(file, maxSide = 1280) {
             const c = document.createElement('canvas'); c.width = w; c.height = h;
             c.getContext('2d').drawImage(img, 0, 0, w, h);
             URL.revokeObjectURL(url);
-            resolve(c.toDataURL('image/jpeg', 0.85));
+            resolve(c.toDataURL('image/jpeg', 0.80));
         };
         img.onerror = e => { URL.revokeObjectURL(url); reject(e); };
         img.src = url;
@@ -966,31 +996,36 @@ function extractVideoThumbnail(file) {
 }
 
 async function handleAiFileSelected(input) {
-    const file = input.files && input.files[0];
-    if (!file) return;
-    const prev = $('aiAttachPreview'), lbl = $('aiAttachLabel');
-    prev.style.display = 'flex';
-    lbl.textContent = `⏳ 正在讀取 ${file.name}...`;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+    $('aiAttachPreview').style.display = 'flex';
+    $('aiAttachLabel').textContent = `⏳ 正在讀取 ${files.length} 個檔案...`;
     try {
-        if (file.type.startsWith('image/')) {
-            const b64 = await compressImageToBase64(file);
-            pendingAiUpload = { kind: 'image', name: file.name, photoBase64: b64 };
-            lbl.textContent = `🖼️ 已附圖：${file.name}`;
-        } else if (file.type.startsWith('video/')) {
-            const v = await extractVideoThumbnail(file);
-            pendingAiUpload = {
-                kind: 'video', name: file.name, photoBase64: v.thumb || undefined,
-                docText: `【上傳影片素材】檔名：${file.name}｜長度：約 ${v.duration} 秒｜大小：${(file.size / 1048576).toFixed(1)} MB`
-            };
-            lbl.textContent = `🎬 已附影片：${file.name} (${v.duration}秒)`;
-        } else {
-            const txt = await file.text();
-            pendingAiUpload = { kind: 'doc', name: file.name, docText: `【檔名：${file.name}】\n${txt.slice(0, 18000)}` };
-            lbl.textContent = `📄 已附檔：${file.name}`;
+        for (const file of files) {
+            if (file.type.startsWith('image/')) {
+                if (pendingAiPhotos.length >= 5) {
+                    Swal.fire({ toast: true, position: 'top', icon: 'warning', title: '最多可同時上傳 5 張照片喔！', showConfirmButton: false, timer: 2000 });
+                    break;
+                }
+                const b64 = await compressImageToBase64(file);
+                pendingAiPhotos.push({ name: file.name, base64: b64 });
+            } else if (file.type.startsWith('video/')) {
+                const v = await extractVideoThumbnail(file);
+                if (v.thumb && pendingAiPhotos.length < 5) pendingAiPhotos.push({ name: file.name, base64: v.thumb });
+                pendingAiDoc = {
+                    kind: 'video', name: file.name,
+                    docText: `【上傳影片素材】檔名：${file.name}｜長度：約 ${v.duration} 秒｜大小：${(file.size / 1048576).toFixed(1)} MB`
+                };
+            } else {
+                const txt = await file.text();
+                pendingAiDoc = { kind: 'doc', name: file.name, docText: `【檔名：${file.name}】\n${txt.slice(0, 18000)}` };
+            }
         }
+        input.value = '';
+        renderAiUploadPreview();
     } catch (e) {
-        clearAiUpload();
         Swal.fire('讀檔失敗', e.message || '無法讀取該檔案', 'error');
+        renderAiUploadPreview();
     }
 }
 
@@ -1010,16 +1045,20 @@ function appendAiAttachment(att) {
 async function sendAiCommand() {
     const inp = $('aiCmdInput');
     const text = inp.value.trim();
-    const upload = pendingAiUpload;
-    if (!text && !upload) return;
+    const photos = pendingAiPhotos.slice();
+    const doc = pendingAiDoc;
+    if (!text && !photos.length && !doc) return;
     if (!['gm888', 'cfo888', 'hoho999'].includes(currentKey)) {
         Swal.fire('權限限制', '直連小胖達指令台僅限總經理或副總身分使用喔！', 'warning');
         return;
     }
     inp.value = '';
     clearAiUpload();
-    appendAiBubble('boss', `${upload ? `[📎 ${upload.name}]\n` : ''}${text || '請幫我處理這個檔案'}`);
-    const thinking = appendAiBubble('bot', upload ? '🐼 正在上傳素材並請對應 AI 主管處理（設計／文書需約 10~25 秒）...' : '🐼 小胖達處理中...');
+    const tagList = [];
+    if (photos.length) tagList.push(`🖼️ ${photos.length} 張照片`);
+    if (doc) tagList.push(`📎 ${doc.name}`);
+    appendAiBubble('boss', `${tagList.length ? `[${tagList.join(' ＋ ')}]\n` : ''}${text || '請幫我處理這些素材'}`);
+    const thinking = appendAiBubble('bot', (photos.length || doc) ? `🐼 正在上傳 ${photos.length || 1} 份素材並請 AI 主管處理（約 10~25 秒）...` : '🐼 小胖達處理中...');
     $('btnSendAi').disabled = true;
     try {
         const res = await fetch(BOT_CONSOLE_URL, {
@@ -1027,10 +1066,11 @@ async function sendAiCommand() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 key: currentKey,
-                text: text || (upload && upload.kind === 'video' ? '請幫我規劃這支影片的剪輯腳本與字幕' : upload && upload.kind === 'image' ? '請幫我用這張照片設計產品DM' : '請幫我分析整理這份文件重點'),
+                text: text || (doc && doc.kind === 'video' ? '請幫我規劃這支影片的剪輯腳本與字幕' : photos.length ? `請幫我用這 ${photos.length} 張照片設計產品DM` : '請幫我分析整理這份文件重點'),
                 sessionId: WEB_SIM_SESSION_ID,
-                photoBase64: upload?.photoBase64 || '',
-                docText: upload?.docText || ''
+                photosBase64: photos.map(p => p.base64),
+                photoBase64: photos[0]?.base64 || '',
+                docText: doc?.docText || ''
             })
         });
         const data = await res.json();
