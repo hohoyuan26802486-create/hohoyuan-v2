@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>禾禾園 - AI 對話即時監控與自我體檢儀表板</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root { --navy:#263A52; --navy-l:#324A66; --bg:#F4F6F8; --card:#FFF; --text:#202124; --sub:#5F6368; --ok:#0F9D58; --ok-bg:#E6F4EA; --warn:#E37400; --warn-bg:#FEF7E0; --err:#D93025; --err-bg:#FCE8E6; --info:#1A73E8; --info-bg:#E8F0FE; }
+    * { box-sizing:border-box; font-family:'Noto Sans TC',sans-serif; -webkit-tap-highlight-color:transparent; }
+    body { margin:0; background:var(--bg); color:var(--text); display:flex; justify-content:center; min-height:100dvh; }
+    .app { width:100%; max-width:560px; padding-bottom:40px; }
+    .header { background:linear-gradient(135deg,var(--navy),var(--navy-l)); color:#fff; padding:18px 18px 22px; border-bottom-left-radius:22px; border-bottom-right-radius:22px; position:sticky; top:0; z-index:20; box-shadow:0 4px 16px rgba(0,0,0,.12); }
+    .h-top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .h-title { font-size:18px; font-weight:900; letter-spacing:.5px; }
+    .h-sub { font-size:12px; opacity:.82; margin-top:4px; }
+    .btn-sm { background:rgba(255,255,255,.18); color:#fff; border:1px solid rgba(255,255,255,.28); border-radius:10px; padding:6px 10px; font-size:12px; font-weight:700; cursor:pointer; }
+    .btn-sm:active { transform:scale(.95); }
+    .range-bar { display:flex; gap:8px; margin-top:12px; }
+    .range-btn { flex:1; padding:7px; border-radius:10px; border:none; background:rgba(255,255,255,.14); color:#fff; font-size:12px; font-weight:700; cursor:pointer; }
+    .range-btn.active { background:#fff; color:var(--navy); }
+    .wrap { padding:16px; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:16px; }
+    .kpi { background:var(--card); border-radius:14px; padding:12px 8px; text-align:center; box-shadow:0 2px 8px rgba(0,0,0,.04); }
+    .kpi-num { font-size:22px; font-weight:900; color:var(--navy); }
+    .kpi-lbl { font-size:11px; color:var(--sub); font-weight:700; margin-top:2px; }
+    .kpi.err { background:var(--err-bg); } .kpi.err .kpi-num { color:var(--err); }
+    .kpi.warn { background:var(--warn-bg); } .kpi.warn .kpi-num { color:var(--warn); }
+    .kpi.info { background:var(--info-bg); } .kpi.info .kpi-num { color:var(--info); }
+    .tabs { display:flex; gap:8px; margin-bottom:14px; }
+    .tab { flex:1; text-align:center; padding:10px 6px; border-radius:12px; background:#fff; color:var(--sub); font-size:13px; font-weight:700; cursor:pointer; border:1px solid #E0E4E8; }
+    .tab.active { background:var(--navy); color:#fff; border-color:var(--navy); }
+    .pane { display:none; } .pane.active { display:block; }
+    .card { background:var(--card); border-radius:16px; padding:15px; margin-bottom:12px; box-shadow:0 2px 10px rgba(0,0,0,.04); }
+    .c-title { font-size:14px; font-weight:900; color:var(--navy); margin:0 0 10px; display:flex; justify-content:space-between; align-items:center; }
+    .chip-wrap { display:flex; flex-wrap:wrap; gap:8px; }
+    .chip { background:var(--info-bg); color:var(--info); font-size:12px; font-weight:700; padding:5px 10px; border-radius:999px; }
+    .chip.warn { background:var(--warn-bg); color:var(--warn); }
+    .chip.err { background:var(--err-bg); color:var(--err); }
+    .row { display:flex; justify-content:space-between; align-items:center; padding:9px 0; border-bottom:1px solid #F1F3F4; font-size:13px; gap:8px; }
+    .row:last-child { border-bottom:none; }
+    .case-card { border-left:4px solid var(--warn); }
+    .case-card.urgent { border-left-color:var(--err); }
+    .btn-close-case { background:var(--ok); color:#fff; border:none; border-radius:8px; padding:6px 12px; font-size:12px; font-weight:700; cursor:pointer; }
+    .log-item { border-left:4px solid var(--info); }
+    .log-item.handoff { border-left-color:var(--warn); }
+    .log-item.aierr { border-left-color:var(--err); }
+    .meta { font-size:11px; color:var(--sub); display:flex; justify-content:space-between; margin-bottom:5px; }
+    .summary { font-size:13px; font-weight:700; color:var(--text); margin-bottom:6px; line-height:1.45; }
+    .empty { text-align:center; color:var(--sub); padding:26px 12px; font-size:13px; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="h-top">
+      <div>
+        <div class="h-title">🤖 禾禾園 AI 監控與體檢儀表板</div>
+        <div class="h-sub" id="updatedAt">載入即時數據中...</div>
+      </div>
+      <button class="btn-sm" onclick="loadData()">🔄 重新整理</button>
+    </div>
+    <div class="range-bar">
+      <button class="range-btn" id="r1" onclick="setRange(1)">今日</button>
+      <button class="range-btn active" id="r7" onclick="setRange(7)">近 7 天</button>
+      <button class="range-btn" id="r30" onclick="setRange(30)">近 30 天</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="kpi-grid">
+      <div class="kpi info"><div class="kpi-num" id="kToday">-</div><div class="kpi-lbl">今日對話</div></div>
+      <div class="kpi"><div class="kpi-num" id="kPeriod">-</div><div class="kpi-lbl">區間總對話</div></div>
+      <div class="kpi"><div class="kpi-num" id="kPrice">-</div><div class="kpi-lbl">商品詢價</div></div>
+      <div class="kpi warn"><div class="kpi-num" id="kOpen">-</div><div class="kpi-lbl">待追蹤案件</div></div>
+      <div class="kpi err"><div class="kpi-num" id="kErr">-</div><div class="kpi-lbl">AI 失誤/盲區</div></div>
+      <div class="kpi err"><div class="kpi-num" id="kComp">-</div><div class="kpi-lbl">客訴/異常</div></div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('overview', this)">📊 體檢總覽</div>
+      <div class="tab" onclick="switchTab('cases', this)">🚨 待辦案件</div>
+      <div class="tab" onclick="switchTab('logs', this)">💬 即時對話</div>
+    </div>
+
+    <div id="pane-overview" class="pane active">
+      <div class="card">
+        <div class="c-title">🏷️ 客戶標籤分佈</div>
+        <div class="chip-wrap" id="topTags"><div class="empty">載入中...</div></div>
+      </div>
+      <div class="card">
+        <div class="c-title">🔥 熱門詢價／提及商品</div>
+        <div class="chip-wrap" id="hotItems"><div class="empty">載入中...</div></div>
+      </div>
+      <div class="card">
+        <div class="c-title">🏢 部門服務異常熱區</div>
+        <div id="deptIssues"><div class="empty">目前零異常</div></div>
+      </div>
+      <div class="card">
+        <div class="c-title">🩺 AI 無法回答／待改善盲區</div>
+        <div id="blindSpots"><div class="empty">目前無盲區紀錄</div></div>
+      </div>
+    </div>
+
+    <div id="pane-cases" class="pane">
+      <div id="openCases"><div class="empty">載入中...</div></div>
+    </div>
+
+    <div id="pane-logs" class="pane">
+      <div id="recentLogs"><div class="empty">載入中...</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API_URL = "https://script.google.com/macros/s/AKfycbzDiyl5jnsgoRqcU9pGhrMwH5LkSotib35XVscJLxaQ2_UMtYrUURh_zY8fDDk7I1JY/exec";
+  let currentDays = 7;
+
+  const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+  function setRange(days) {
+    currentDays = days;
+    [1, 7, 30].forEach((d) => document.getElementById("r" + d).classList.toggle("active", d === days));
+    loadData();
+  }
+
+  function switchTab(id, el) {
+    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+    document.querySelectorAll(".pane").forEach((p) => p.classList.remove("active"));
+    el.classList.add("active");
+    document.getElementById("pane-" + id).classList.add("active");
+  }
+
+  async function loadData() {
+    document.getElementById("updatedAt").textContent = "同步雲端紀錄中...";
+    try {
+      const res = await fetch(`${API_URL}?action=aiDashboard&days=${currentDays}`, { redirect: "follow", credentials: "omit" });
+      const data = await res.json();
+      if (data.status !== "ok") throw new Error("API error");
+      render(data);
+    } catch (e) {
+      document.getElementById("updatedAt").textContent = "⚠️ 載入失敗，請按重新整理";
+    }
+  }
+
+  function render(d) {
+    const k = d.kpi || {};
+    document.getElementById("updatedAt").textContent = `最後更新：${d.generatedAt || "-"}（重複提問 ${k.repeatCount || 0} 筆｜已結案 ${k.closedCases || 0} 件）`;
+    document.getElementById("kToday").textContent = k.todayChats || 0;
+    document.getElementById("kPeriod").textContent = k.periodChats || 0;
+    document.getElementById("kPrice").textContent = k.priceInquiries || 0;
+    document.getElementById("kOpen").textContent = k.openCases || 0;
+    document.getElementById("kErr").textContent = k.aiErrorCount || 0;
+    document.getElementById("kComp").textContent = k.complaintCount || 0;
+
+    document.getElementById("topTags").innerHTML = (d.topTags || []).length
+      ? d.topTags.map((x) => `<span class="chip">${esc(x.name)} (${x.count})</span>`).join("")
+      : `<div class="empty">尚無標籤紀錄</div>`;
+
+    document.getElementById("hotItems").innerHTML = (d.hotItems || []).length
+      ? d.hotItems.map((x) => `<span class="chip warn">${esc(x.name)} (${x.count})</span>`).join("")
+      : `<div class="empty">尚無商品詢價紀錄</div>`;
+
+    document.getElementById("deptIssues").innerHTML = (d.deptIssues || []).length
+      ? d.deptIssues.map((x) => `<div class="row"><strong>${esc(x.name)}</strong><span class="chip err">${x.count} 件異常</span></div>`).join("")
+      : `<div class="empty">✅ 區間內零部門異常</div>`;
+
+    document.getElementById("blindSpots").innerHTML = (d.blindSpots || []).length
+      ? d.blindSpots.map((x) => `<div class="row"><span>${esc(x.name)}</span><strong>${x.count} 次</strong></div>`).join("")
+      : `<div class="empty">✅ 目前無 AI 無法回答盲區</div>`;
+
+    document.getElementById("openCases").innerHTML = (d.openCaseList || []).length
+      ? d.openCaseList.map((c) => `
+        <div class="card case-card ${c.elapsedHrs >= 4 ? "urgent" : ""}">
+          <div class="meta"><span><strong>${esc(c.caseId)}</strong>｜${esc(c.dept)}</span><span>${esc(c.time)}（已過 ${c.elapsedHrs}h）</span></div>
+          <div class="summary">${esc(c.customer)}：${esc(c.summary)}</div>
+          ${c.handoffReason ? `<div style="font-size:12px;color:var(--warn);margin-bottom:8px;">⚠️ ${esc(c.handoffReason)}</div>` : ""}
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="chip warn">${esc(c.status)}</span>
+            <button class="btn-close-case" onclick="closeCase('${esc(c.caseId)}', this)">✅ 標記已聯絡結案</button>
+          </div>
+        </div>`).join("")
+      : `<div class="card"><div class="empty">🎉 所有業務／客訴案件皆已結案！</div></div>`;
+
+    document.getElementById("recentLogs").innerHTML = (d.recentLogs || []).length
+      ? d.recentLogs.map((l) => `
+        <div class="card log-item ${l.aiError ? "aierr" : (l.needHuman ? "handoff" : "")}">
+          <div class="meta"><span>[${esc(l.channel)}] ${esc(l.customer)}</span><span>${esc(l.time)}</span></div>
+          <div class="summary">${esc(l.summary)}</div>
+          <div class="chip-wrap" style="margin-top:6px;">
+            ${l.tags ? l.tags.split(/[、,]/).map((t) => `<span class="chip">${esc(t)}</span>`).join("") : ""}
+            ${l.items ? `<span class="chip warn">📦 ${esc(l.items)}</span>` : ""}
+            ${l.isRepeat ? `<span class="chip err">🔁 24H重複提問</span>` : ""}
+            ${l.aiError ? `<span class="chip err">⚠️ ${esc(l.aiError)}</span>` : ""}
+            ${l.caseId ? `<span class="chip">${esc(l.caseId)} (${esc(l.caseStatus || "待處理")})</span>` : ""}
+          </div>
+        </div>`).join("")
+      : `<div class="card"><div class="empty">尚無對話紀錄，LINE 或模擬測試對話後將即時顯示於此</div></div>`;
+  }
+
+  async function closeCase(caseId, btn) {
+    btn.disabled = true;
+    btn.textContent = "處理中...";
+    try {
+      await fetch(API_URL, {
+        method: "POST",
+        redirect: "follow",
+        credentials: "omit",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "updateAICaseStatus", caseId, status: "已結案" })
+      });
+      loadData();
+    } catch {
+      btn.disabled = false;
+      btn.textContent = "✅ 標記已聯絡結案";
+    }
+  }
+
+  loadData();
+</script>
+</body>
+</html>
