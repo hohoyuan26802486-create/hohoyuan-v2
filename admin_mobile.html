@@ -382,7 +382,7 @@ const BOT_API_BASE = "https://hohoyuan-ai-order-bot-79458582973.asia-east1.run.a
 const BOT_CONSOLE_URL = BOT_API_BASE + "/api/boss-console/command";
 const WEB_SIM_SESSION_ID = "app_" + (localStorage.getItem("hh_web_sid") || (() => { const id = Math.random().toString(36).slice(2, 10); localStorage.setItem("hh_web_sid", id); return id; })());
 
-let db = {}, attDataThisMonth = [], currentRole = "", currentKey = "", pendingApprovals = [];
+let db = {}, attDataThisMonth = [], currentRole = "", currentKey = "", bossConsoleKey = "", canAccessBossConsole = false, pendingApprovals = [];
 let weeklyErpAlerts = null, weeklyErpRepFilter = "ALL";
 let globalReportOT = {}, globalReportLeave = { "病假": [], "事假": [], "特休": [] }, deptLeaveDetailMap = {};
 window.allValidEmps = []; window.todayPresentMap = {}; window.todayMissingList = []; window.todayLeaveList = []; window.todayOTList = [];
@@ -438,14 +438,26 @@ function loadAdminAvatar() {
 async function doLogin() {
     const role = $('loginRole').value, pwd = $('loginPwd').value.trim();
     if (!pwd) return Swal.fire('提示', '請輸入授權密碼', 'warning');
-    const validPwds = { "人事主管": [db.pwdHR || "hr123"], "財務主管": [db.pwdCFO || "cfo123"], "副總經理": [db.pwdVP || "vp123", db.pwdGM || "gm123"] }[role] || [];
-    if (!validPwds.includes(pwd) && pwd !== "hoho999") return Swal.fire('驗證失敗', '密碼不正確，請確認權限身分', 'error');
-
-    currentRole = role; currentKey = role === "人事主管" ? "hr123" : "cfo888";
-    $('displayRole').innerText = role.substring(0, 2); $('greetingRole').innerText = role; loadAdminAvatar();
-    $('loginScreen').style.opacity = '0';
-    setTimeout(() => { $('loginScreen').style.display = 'none'; $('mainHeader').style.display = 'flex'; $('mainNav').style.display = 'flex'; $('viewHome').classList.add('active'); }, 300);
-    await loadSecureData();
+    showLoading("安全驗證中...");
+    try {
+        const authRaw = await fetchApi({ action: "adminLogin", role, pwd });
+        const auth = JSON.parse(authRaw || "{}");
+        if (!auth.ok || !auth.sessionToken) {
+            hideLoading();
+            return Swal.fire('驗證失敗', auth.error || '密碼不正確，請確認權限身分', 'error');
+        }
+        currentRole = role;
+        currentKey = auth.sessionToken;
+        canAccessBossConsole = Boolean(auth.canAccessBossConsole);
+        bossConsoleKey = String(auth.bossConsoleKey || "");
+        $('displayRole').innerText = role.substring(0, 2); $('greetingRole').innerText = role; loadAdminAvatar();
+        $('loginScreen').style.opacity = '0';
+        setTimeout(() => { $('loginScreen').style.display = 'none'; $('mainHeader').style.display = 'flex'; $('mainNav').style.display = 'flex'; $('viewHome').classList.add('active'); }, 300);
+        await loadSecureData();
+    } catch (e) {
+        hideLoading();
+        Swal.fire('連線失敗', '無法完成伺服器驗證，請稍後再試', 'error');
+    }
 }
 
 async function loadSecureData() {
@@ -458,8 +470,8 @@ async function loadSecureData() {
             fetchApi({ action: "getAttendance", month: currM, key: currentKey }).catch(() => "[]"),
             fetchApi({ action: "getAttendance", month: prevM, key: currentKey }).catch(() => "[]"),
             fetchApi({ action: "getPerformance", userName: currentRole, isManager: true }, REPORT_API_URL).catch(() => "{}"),
-            ['gm888', 'cfo888', 'hoho999'].includes(currentKey)
-                ? fetchWithRetry(`${BOT_API_BASE}/api/boss-console/weekly-alerts?key=${encodeURIComponent(currentKey)}&t=${Date.now()}`).then(r => r.json()).catch(() => null)
+            (canAccessBossConsole && bossConsoleKey)
+                ? fetchWithRetry(`${BOT_API_BASE}/api/boss-console/weekly-alerts?key=${encodeURIComponent(bossConsoleKey)}&t=${Date.now()}`).then(r => r.json()).catch(() => null)
                 : Promise.resolve(null)
         ]);
         db = dbRes;
@@ -688,7 +700,7 @@ window.openWeeklyErpAlertModal = (tab = 'customers') => {
     }
 
     const csvType = tab === 'customers' ? 'customers' : 'inventory';
-    const csvUrl = `${BOT_API_BASE}/api/boss-console/weekly-alerts/csv?key=${encodeURIComponent(currentKey)}&type=${csvType}`;
+    const csvUrl = `${BOT_API_BASE}/api/boss-console/weekly-alerts/csv?key=${encodeURIComponent(bossConsoleKey)}&type=${csvType}`;
     const footer = `
         <a href="${csvUrl}" target="_blank" class="btn-outline" style="text-align:center;text-decoration:none;border-color:var(--navy);color:var(--navy);">📥 下載 Excel</a>
         <button class="btn-fill" onclick="closeModal();switchNav('viewAI',document.querySelectorAll('.nav-item')[4]);sendAiQuick('推播週一預警給業務')">📢 推播業務群</button>`;
@@ -952,14 +964,16 @@ function renderHRList() {
     $('hrListContainer').innerHTML = emps.map(r => `<div class="card interactive-row" style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;margin-bottom:10px;" onclick="openStaffDetailModal('${r[0]}')"><div style="display:flex;align-items:center;gap:12px;"><div style="width:42px;height:42px;border-radius:50%;background:var(--navy);color:#fff;display:flex;justify-content:center;align-items:center;font-weight:bold;font-size:16px;">${r[0][0]}</div><div><div style="font-size:16px;font-weight:900;">${r[0]}</div><div style="font-size:12px;color:var(--text-sub);">${r[1]}</div></div></div><div style="font-size:12px;font-weight:bold;color:var(--info);background:var(--info-bg);padding:5px 10px;border-radius:8px;">特休 ${parseFloat(Number(r[5]).toFixed(1)) || 0}</div></div>`).join('');
 }
 
-// ✅ 完整實作「💰 薪資查詢」功能（含月份切換、實發明細、與一鍵結算本月薪資）
+// ✅ 完整實作「💰 薪資查詢」功能（全程後端驗證，前端零明文密碼）
 async function promptSalary() {
     const { value: pwd } = await Swal.fire({ title: '高度機密區', text: '請輸入財務高階授權碼', input: 'password', showCancelButton: true });
     if (!pwd) return;
-    if (pwd !== "cfo888" && pwd !== "hoho999") return Swal.fire('拒絕存取', '授權碼無效', 'error');
-    showLoading("載入薪資總表中...");
+    showLoading("驗證並載入薪資總表中...");
     try {
-        const res = await (await fetchWithRetry(`${ATTENDANCE_API_URL}?key=cfo888&t=${Date.now()}`)).json();
+        const raw = await fetchApi({ action: "verifySalaryAccess", pwd });
+        const res = JSON.parse(raw || "{}");
+        if (!res.ok || !res.sessionToken) return Swal.fire('拒絕存取', res.error || '授權碼無效', 'error');
+        currentKey = res.sessionToken;
         db.Salary_Summary = res.Salary_Summary || [];
         renderSalaryModal();
     } catch (e) { Swal.fire('載入失敗', e.message, 'error'); }
@@ -988,9 +1002,9 @@ async function recalcMonthSalary(ym) {
     if (!ok.isConfirmed) return;
     showLoading("薪資結算中...");
     try {
-        const res = await fetchApi({ action: "calculateSalary", targetMonth: ym, key: "cfo888" });
+        const res = await fetchApi({ action: "calculateSalary", targetMonth: ym, key: currentKey });
         if (res === "Success") {
-            const fresh = await (await fetchWithRetry(`${ATTENDANCE_API_URL}?key=cfo888&t=${Date.now()}`)).json();
+            const fresh = await (await fetchWithRetry(`${ATTENDANCE_API_URL}?key=${encodeURIComponent(currentKey)}&t=${Date.now()}`)).json();
             db.Salary_Summary = fresh.Salary_Summary || [];
             renderSalaryModal(ym); Swal.fire('完成', `${ym} 薪資已重新結算！`, 'success');
         } else Swal.fire('失敗', res, 'error');
@@ -1171,7 +1185,7 @@ async function sendAiCommand() {
     const photos = pendingAiPhotos.slice();
     const doc = pendingAiDoc;
     if (!text && !photos.length && !doc) return;
-    if (!['gm888', 'cfo888', 'hoho999'].includes(currentKey)) {
+    if (!canAccessBossConsole || !bossConsoleKey) {
         Swal.fire('權限限制', '直連小胖達指令台僅限總經理或副總身分使用喔！', 'warning');
         return;
     }
@@ -1188,7 +1202,7 @@ async function sendAiCommand() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                key: currentKey,
+                key: bossConsoleKey,
                 text: text || (doc && doc.kind === 'video' ? '請幫我規劃這支影片的剪輯腳本與字幕' : photos.length ? `請幫我用這 ${photos.length} 張照片設計產品DM` : '請幫我分析整理這份文件重點'),
                 sessionId: WEB_SIM_SESSION_ID,
                 photosBase64: photos.map(p => p.base64),

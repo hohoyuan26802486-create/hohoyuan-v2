@@ -301,12 +301,19 @@
         return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} (${days[d.getDay()]}) ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
 
+    let currentAdminSessionToken = sessionStorage.getItem('hoho_admin_sess') || "";
     function getCurrentKey() {
-        const role = document.getElementById('adminRole').value;
-        if (role === '財務部' || role === '副總') return "cfo888"; 
-        if (role === '人事部') return "hr123"; 
-        if (role === '總經理') return "gm888";
-        return "";
+        return currentAdminSessionToken || "";
+    }
+    async function serverVerifyAdminRole(r, pwd) {
+        try {
+            const res = await fetch(CONFIG_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'adminLogin', role: r, pwd })
+            });
+            return await res.json();
+        } catch (e) { return { ok: false }; }
     }
 
     function getShiftColor(val) { 
@@ -393,52 +400,64 @@
         document.getElementById('btnChangePwd').style.display = isHighLevel ? 'inline-block' : 'none';
     }
 
-    function silentAuth(r, pwd) {
-        let expectedPwd = ""; 
-        let needAuth = false;
-        if (r === '人事部') { expectedPwd = db.pwdHR || "hr123"; needAuth = true; } 
-        else if (r === '財務部') { expectedPwd = db.pwdCFO || "cfo123"; needAuth = true; } 
-        else if (r === '副總') { expectedPwd = db.pwdVP || "vp123"; needAuth = true; } 
-        else if (r === '總經理') { expectedPwd = db.pwdGM || "gm123"; needAuth = true; } 
-        
-        if (!needAuth || pwd === expectedPwd || pwd === "hoho999") {
-            applyTabVisibility(r, needAuth);
+    async function silentAuth(r, pwd) {
+        const needAuth = ['人事部', '財務部', '副總', '總經理'].includes(r);
+        if (!needAuth) { applyTabVisibility(r, false); return false; }
+        const serverAuthed = db && (db.role === 'CFO' || db.role === 'HR');
+        if (currentAdminSessionToken && serverAuthed) {
+            applyTabVisibility(r, true);
+            return false;
+        }
+        const v = pwd ? await serverVerifyAdminRole(r, pwd) : { ok: false };
+        if (v && v.ok && v.sessionToken) {
+            currentAdminSessionToken = v.sessionToken;
+            sessionStorage.setItem('hoho_admin_sess', currentAdminSessionToken);
+            localStorage.removeItem('hoho_admin_pwd');
+            applyTabVisibility(r, true);
+            return true;
         } else {
             localStorage.removeItem('hoho_admin_role');
             localStorage.removeItem('hoho_admin_pwd');
+            sessionStorage.removeItem('hoho_admin_sess');
+            currentAdminSessionToken = "";
             document.getElementById('adminRole').value = "";
             applyTabVisibility("", false);
+            return false;
         }
     }
 
-    function authRole() {
+    async function authRole() {
         const r = document.getElementById('adminRole').value;
         if (!r) {
+            currentAdminSessionToken = "";
+            sessionStorage.removeItem('hoho_admin_sess');
             applyTabVisibility("", false);
             switchNavTab('leaveBox');
             renderLeave();
             return;
         }
 
-        let expectedPwd = ""; let needAuth = false;
-        if (r === '人事部') { expectedPwd = db.pwdHR || "hr123"; needAuth = true; }
-        else if (r === '財務部') { expectedPwd = db.pwdCFO || "cfo123"; needAuth = true; }
-        else if (r === '副總') { expectedPwd = db.pwdVP || "vp123"; needAuth = true; }
-        else if (r === '總經理') { expectedPwd = db.pwdGM || "gm123"; needAuth = true; } 
-
+        const needAuth = ['人事部', '財務部', '副總', '總經理'].includes(r);
         if (needAuth) {
             const inputPwd = prompt(`【${r}】安全驗證，請輸入密碼：`);
-            if (inputPwd !== expectedPwd && inputPwd !== "hoho999") {
+            const v = inputPwd ? await serverVerifyAdminRole(r, inputPwd) : { ok: false };
+            if (!v || !v.ok || !v.sessionToken) {
                 alert("❌ 密碼錯誤！"); 
+                currentAdminSessionToken = "";
+                sessionStorage.removeItem('hoho_admin_sess');
                 document.getElementById('adminRole').value = "";
                 applyTabVisibility("", false);
                 switchNavTab('leaveBox'); 
                 fetchData(); 
                 return;
             }
+            currentAdminSessionToken = v.sessionToken;
+            sessionStorage.setItem('hoho_admin_sess', currentAdminSessionToken);
             localStorage.setItem('hoho_admin_role', r);
-            localStorage.setItem('hoho_admin_pwd', inputPwd);
+            localStorage.removeItem('hoho_admin_pwd');
         } else {
+            currentAdminSessionToken = "";
+            sessionStorage.removeItem('hoho_admin_sess');
             localStorage.setItem('hoho_admin_role', r);
             localStorage.removeItem('hoho_admin_pwd');
         }
@@ -479,7 +498,8 @@
                 
                 if (savedRole) {
                     document.getElementById('adminRole').value = savedRole;
-                    silentAuth(savedRole, savedPwd);
+                    const upgraded = await silentAuth(savedRole, savedPwd);
+                    if (upgraded) { return fetchData(); }
                 } else {
                     document.getElementById('adminRole').value = "";
                     applyTabVisibility("", false);
