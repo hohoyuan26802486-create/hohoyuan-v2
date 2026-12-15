@@ -301,7 +301,11 @@ var isHRUser = function() { return HR_MANAGERS.indexOf(currentUser) !== -1; };
 var isExtraMgrUser = function() { return EXTRA_MANAGERS.indexOf(currentUser) !== -1; };
 var getEmp = function(name) {
     if (!globalDB || !globalDB.employees) return null;
-    for (var i = 0; i < globalDB.employees.length; i++) if (globalDB.employees[i][0] === (name || currentUser)) return globalDB.employees[i];
+    var target = String(name || currentUser || "").trim();
+    if (!target) return null;
+    for (var i = 0; i < globalDB.employees.length; i++) {
+        if (String(globalDB.employees[i][0] || "").trim() === target) return globalDB.employees[i];
+    }
     return null;
 };
 var getMyDept = function() { var e = getEmp(); return e ? e[1] : ""; };
