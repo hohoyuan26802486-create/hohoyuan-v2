@@ -15,6 +15,10 @@
         .tab.active { color: white; background: var(--primary); }
         .tab.tab-in.active { background: var(--green); }
         .tab.tab-out.active { background: var(--orange); }
+        .tab.tab-alert.active { background: #b91c1c; }
+        .btn-print { background: #0f766e; box-shadow: 0 4px 12px rgba(15,118,110,0.3); }
+        .alert-card { padding: 10px 12px; border-radius: 10px; background: #fff5f5; border-left: 4px solid #b91c1c; margin-bottom: 8px; }
+        .alert-card.warn { background: #fffbeb; border-left-color: #d97706; }
         .form-content { padding: 25px; display: none; }
         .form-content.active { display: block; }
         .input-group { margin-bottom: 20px; }
@@ -40,6 +44,7 @@
     <div class="tabs">
         <div class="tab tab-in active" onclick="switchTab('purchaseForm', 'tab-in')">📥 進貨入庫</div>
         <div class="tab tab-out" onclick="switchTab('stockoutForm', 'tab-out')">📤 領料提領</div>
+        <div class="tab tab-alert" onclick="switchTab('lowStockPanel', 'tab-alert')">🔴 低於20%預警</div>
     </div>
 
     <div id="purchaseForm" class="form-content active">
@@ -73,12 +78,115 @@
         </div>
         <button class="btn-submit btn-out" onclick="submitData('stockout')">確認領料提領</button>
     </div>
+
+    <div id="lowStockPanel" class="form-content">
+        <div id="invAuthBox">
+            <div class="input-group">
+                <label>👤 主管身分（與總裁／管理後台密碼相同）</label>
+                <select id="invRole">
+                    <option value="總經理">總經理（蔡政達）</option>
+                    <option value="副總經理">副總經理</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label>🔒 主管登入密碼（驗證後顯示低於 20% 庫存與 A4・12pt 列印）</label>
+                <input type="password" id="invBossKey" placeholder="請輸入主管登入密碼..." onkeydown="if(event.key==='Enter') unlockAndLoadAlerts()">
+            </div>
+            <button class="btn-submit btn-print" onclick="unlockAndLoadAlerts()">🔓 安全驗證並載入低庫存預警</button>
+        </div>
+        <div id="invAlertBody" style="display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+                <div id="invAlertSummary" style="font-size:13px;font-weight:bold;color:#1F497D;"></div>
+                <button type="button" onclick="unlockAndLoadAlerts()" style="flex-shrink:0;padding:6px 10px;border:none;border-radius:8px;background:#e2e8f0;color:#1F497D;font-weight:bold;font-size:12px;cursor:pointer;">🔄 重新整理</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;">
+                <button class="btn-submit btn-print" style="padding:10px 6px;font-size:13px;" onclick="printA4Alert('lowstock')">🖨️ 低於20%<br>(A4・12pt)</button>
+                <button class="btn-submit" style="padding:10px 6px;font-size:13px;background:#1F497D;" onclick="printA4Alert('customers')">🖨️ 客戶出貨<br>(A4・12pt)</button>
+                <button class="btn-submit" style="padding:10px 6px;font-size:13px;background:#974806;" onclick="printA4Alert('inventory')">🖨️ 庫存異常<br>(A4・12pt)</button>
+            </div>
+            <div id="invLowStockList" style="max-height:360px;overflow-y:auto;"></div>
+        </div>
+    </div>
 </div>
 
 <script>
     // 🔗 核心連動網址：已精準替換成老闆最新發布的正式 GAS 大腦 URL
     const GAS_URL = "https://script.google.com/macros/s/AKfycbzxUUcSjPokx-2OTWApnSy9umbyZNIXNu5r4IrnTxqYq1g8MHibkZbLREcL6xxKHcEj/exec";
+    const ATTENDANCE_API_URL = "https://script.google.com/macros/s/AKfycbwpBQWJQfEPSZlcglHakr4pV6QXWrhi5xTZQIKqNC-XjkgDzWbegRqy-B5ENm3zdGohDQ/exec";
+    const BOT_API_BASE = "https://hohoyuan-ai-order-bot-79458582973.asia-east1.run.app";
     let masterInventory = [];
+    let invBossKey = sessionStorage.getItem('hoho_inv_boss_key') || "";
+    const escHtml = s => String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+    async function unlockAndLoadAlerts() {
+        const inputPwd = (document.getElementById('invBossKey')?.value || "").trim();
+        const role = (document.getElementById('invRole')?.value || "總經理").trim();
+        if (!inputPwd && !invBossKey) return Swal.fire('提示', '請輸入主管登入密碼！', 'warning');
+        showLoading();
+        try {
+            let keyToUse = invBossKey;
+            if (!keyToUse || inputPwd) {
+                const loginRes = await fetch(`${ATTENDANCE_API_URL}?t=${Date.now()}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'adminLogin', role, pwd: inputPwd }),
+                    cache: 'no-store'
+                });
+                const auth = await loginRes.json();
+                if (!auth?.ok || !auth?.canAccessBossConsole || !auth?.bossConsoleKey) {
+                    throw new Error(auth?.error || '密碼不正確或無總控台預警權限');
+                }
+                keyToUse = String(auth.bossConsoleKey).trim();
+            }
+            const res = await fetch(`${BOT_API_BASE}/api/boss-console/weekly-alerts`, {
+                headers: { 'x-boss-key': keyToUse },
+                cache: 'no-store'
+            });
+            if (res.status === 403) {
+                invBossKey = "";
+                sessionStorage.removeItem('hoho_inv_boss_key');
+                throw new Error('伺服器金鑰驗證失敗，請重新登入');
+            }
+            const data = await res.json();
+            if (!data?.ok) throw new Error(data?.error || '無法載入庫存預警');
+            invBossKey = keyToUse;
+            sessionStorage.setItem('hoho_inv_boss_key', invBossKey);
+            if (document.getElementById('invBossKey')) document.getElementById('invBossKey').value = "";
+            document.getElementById('invAuthBox').style.display = 'none';
+            document.getElementById('invAlertBody').style.display = 'block';
+            const s = data.summary || {};
+            document.getElementById('invAlertSummary').innerHTML =
+                `基準日：${escHtml(data.asOfYmd)} ｜ 🔴 低於20%補貨：<b>${s.lowStockTotal || 0}</b> 項（🆘零庫存 ${s.lowStockOutOfStockCount || 0}）｜ 📉 停單：<b>${s.stalledRegularTotal || 0}</b> 家 ｜ 📦 滯銷：<b>${s.slowInventoryTotal || 0}</b> 項`;
+            const list = data.lowStockItems || [];
+            document.getElementById('invLowStockList').innerHTML = list.length
+                ? list.slice(0, 80).map(p => `<div class="alert-card ${p.severity === 'WARNING_20' ? 'warn' : ''}"><div style="display:flex;justify-content:space-between;font-weight:bold;font-size:13px;"><span>${p.severity === 'OUT_OF_STOCK' ? '🆘' : p.severity === 'CRITICAL_10' ? '🔴' : '🟠'} [${escHtml(p.sku)}] ${escHtml(p.name)}</span><span style="color:#b91c1c;">水位 ${p.stockLevelPct}%</span></div><div style="font-size:12px;color:#4b5563;margin-top:3px;">現庫存 <b>${p.validStock}${escHtml(p.unit)}</b>（約剩 ${p.daysOfStock} 天）｜月出 ${p.shipped30d}｜建議補貨 <b style="color:#b91c1c;">${p.suggestedReorderQty}${escHtml(p.unit)}</b></div></div>`).join('')
+                : '<div style="text-align:center;padding:24px;color:#27593B;font-weight:bold;">🎉 目前全品項庫存皆高於 20%！</div>';
+        } catch (e) {
+            Swal.fire('驗證或載入失敗', e.message || '網路錯誤', 'error');
+        } finally { hideLoading(); }
+    }
+
+    async function printA4Alert(type) {
+        if (!invBossKey) return Swal.fire('提示', '請先驗證主管授權碼', 'warning');
+        showLoading();
+        try {
+            const res = await fetch(`${BOT_API_BASE}/api/boss-console/weekly-alerts/print?type=${encodeURIComponent(type)}`, {
+                headers: { 'x-boss-key': invBossKey },
+                cache: 'no-store'
+            });
+            if (!res.ok) throw new Error(`無法產出列印報表 (${res.status})`);
+            const html = await res.text();
+            const win = window.open('', '_blank');
+            if (win) { win.document.open(); win.document.write(html); win.document.close(); }
+            else {
+                const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a'); a.href = url; a.download = `禾禾園_${type}_A4_12pt報表.html`;
+                document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+            }
+        } catch (e) { Swal.fire('產表失敗', e.message || '連線錯誤', 'error'); }
+        finally { hideLoading(); }
+    }
 
     function showLoading() { document.getElementById('loadingOverlay').style.display = 'flex'; }
     function hideLoading() { document.getElementById('loadingOverlay').style.display = 'none'; }
@@ -156,8 +264,11 @@
     function switchTab(formId, tabClass) {
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
         document.querySelectorAll('.form-content').forEach(c => c.classList.remove('active'));
-        event.currentTarget.classList.add('active');
+        if (event && event.currentTarget) event.currentTarget.classList.add('active');
         document.getElementById(formId).classList.add('active');
+        if (formId === 'lowStockPanel' && invBossKey && document.getElementById('invAlertBody').style.display === 'none') {
+            unlockAndLoadAlerts();
+        }
     }
 
     window.onload = loadInventoryData;

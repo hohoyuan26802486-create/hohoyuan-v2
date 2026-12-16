@@ -471,7 +471,7 @@ async function loadSecureData() {
             fetchApi({ action: "getAttendance", month: prevM, key: currentKey }).catch(() => "[]"),
             fetchApi({ action: "getPerformance", userName: currentRole, isManager: true }, REPORT_API_URL).catch(() => "{}"),
             (canAccessBossConsole && bossConsoleKey)
-                ? fetchWithRetry(`${BOT_API_BASE}/api/boss-console/weekly-alerts?key=${encodeURIComponent(bossConsoleKey)}&t=${Date.now()}`).then(r => r.json()).catch(() => null)
+                ? fetchWithRetry(`${BOT_API_BASE}/api/boss-console/weekly-alerts?t=${Date.now()}`, { headers: { 'x-boss-key': bossConsoleKey } }).then(r => r.json()).catch(() => null)
                 : Promise.resolve(null)
         ]);
         db = dbRes;
@@ -576,16 +576,21 @@ function updateTopAlertAndNotifications(miss, pendings, depts) {
     const erpSum = weeklyErpAlerts?.summary || null;
     const stalledCnt = erpSum?.stalledRegularTotal || 0;
     const slowStockCnt = erpSum?.slowInventoryTotal || 0;
-    const topMsg = stalledCnt
-        ? `🚨 預警：${stalledCnt} 家正常客戶逾1週沒出貨｜${slowStockCnt} 項庫存滯銷`
+    const lowStockCnt = erpSum?.lowStockTotal || 0;
+    const topMsg = (stalledCnt || lowStockCnt)
+        ? `🚨 預警：${stalledCnt} 家停單｜${lowStockCnt} 項庫存<20%｜${slowStockCnt} 項滯銷`
         : (pendings.length ? `🔥 待處理：您有 ${pendings.length} 筆簽核需審批` : (miss ? `⚠️ 提醒：今日有 ${miss} 人尚未打卡` : "✅ 今日營運狀況良好"));
+    if (lowStockCnt) {
+        badge++;
+        notif += `<div style="padding:12px;background:var(--danger-bg);border-left:4px solid var(--danger);border-radius:8px;margin-bottom:10px;cursor:pointer;" onclick="closeModal();openWeeklyErpAlertModal('lowstock')"><div style="font-weight:bold;font-size:14px;margin-bottom:4px;">🔴 庫存低於 20% 補貨預警</div><div style="font-size:12px;color:var(--text-sub);">🆘 零庫存 ${erpSum.lowStockOutOfStockCount} 項 ｜ 🔴 &lt;10% ${erpSum.lowStockCriticalCount} 項 ｜ 🟠 10~20% ${erpSum.lowStockWarningCount} 項，點擊檢視與列印 A4（12pt）。</div></div>`;
+    }
     if (stalledCnt) {
         badge++;
-        notif += `<div style="padding:12px;background:var(--danger-bg);border-left:4px solid var(--danger);border-radius:8px;margin-bottom:10px;cursor:pointer;" onclick="closeModal();openWeeklyErpAlertModal('customers')"><div style="font-weight:bold;font-size:14px;margin-bottom:4px;">📉 客戶停單預警（已逾 7 天未出貨）</div><div style="font-size:12px;color:var(--text-sub);">共 ${stalledCnt} 家原本正常出貨客戶已超過一週沒出貨（🔴主力 ${erpSum.stalledHighCount} 家），點擊檢視名單與聯絡。</div></div>`;
+        notif += `<div style="padding:12px;background:var(--danger-bg);border-left:4px solid var(--danger);border-radius:8px;margin-bottom:10px;cursor:pointer;" onclick="closeModal();openWeeklyErpAlertModal('customers')"><div style="font-weight:bold;font-size:14px;margin-bottom:4px;">📉 客戶停單預警（已逾 7 天未出貨）</div><div style="font-size:12px;color:var(--text-sub);">共 ${stalledCnt} 家原本正常出貨客戶已超過一週沒出貨（🔴主力 ${erpSum.stalledHighCount} 家），點擊檢視名單與列印 A4（12pt）。</div></div>`;
     }
     if (slowStockCnt) {
         badge++;
-        notif += `<div style="padding:12px;background:var(--warning-bg);border-left:4px solid var(--warning);border-radius:8px;margin-bottom:10px;cursor:pointer;" onclick="closeModal();openWeeklyErpAlertModal('zero')"><div style="font-weight:bold;font-size:14px;margin-bottom:4px;">📦 呆滯／低週轉庫存預警</div><div style="font-size:12px;color:var(--text-sub);">🚨 1個月零出貨 ${erpSum.zeroShip30dCount} 項 ｜ ⚠️ 出貨比不到 1/10 共 ${erpSum.lowRatioCount} 項，點擊檢視明細。</div></div>`;
+        notif += `<div style="padding:12px;background:var(--warning-bg);border-left:4px solid var(--warning);border-radius:8px;margin-bottom:10px;cursor:pointer;" onclick="closeModal();openWeeklyErpAlertModal('zero')"><div style="font-weight:bold;font-size:14px;margin-bottom:4px;">📦 呆滯／低週轉庫存預警</div><div style="font-size:12px;color:var(--text-sub);">🚨 1個月零出貨 ${erpSum.zeroShip30dCount} 項 ｜ ⚠️ 出貨比不到 1/10 共 ${erpSum.lowRatioCount} 項，點擊檢視與列印 A4（12pt）。</div></div>`;
     }
     if (pendings.length) { badge += pendings.length; notif += `<div style="padding:12px;background:var(--warning-bg);border-left:4px solid var(--warning);border-radius:8px;margin-bottom:10px;cursor:pointer;" onclick="closeModal();switchNav('viewApproval',document.querySelectorAll('.nav-item')[1])"><div style="font-weight:bold;font-size:14px;margin-bottom:4px;">🟡 待簽核提醒</div><div style="font-size:12px;color:var(--text-sub);">目前有 ${pendings.length} 筆假單、補登或加班申請等待核准，點擊前往。</div></div>`; }
     if (miss) { badge++; notif += `<div style="padding:12px;background:var(--danger-bg);border-left:4px solid var(--danger);border-radius:8px;margin-bottom:10px;cursor:pointer;" onclick="closeModal();showDrillDown('今日未打卡名單',window.todayMissingList,'miss')"><div style="font-weight:bold;font-size:14px;margin-bottom:4px;">🔴 出勤異常通報</div><div style="font-size:12px;color:var(--text-sub);">今日全公司共有 ${miss} 人尚未打卡，點擊查看名單。</div></div>`; }
@@ -603,6 +608,9 @@ window.openNotificationCenter = () => openModal("🔔 通知中心", window.curr
 function renderHomeAlerts(miss, pendings) {
     let html = "";
     const erpSum = weeklyErpAlerts?.summary || null;
+    if (erpSum && erpSum.lowStockTotal > 0) {
+        html += `<div class="anomaly-item" onclick="openWeeklyErpAlertModal('lowstock')"><div class="anomaly-icon">🔴</div><div class="anomaly-text"><div class="anomaly-title">${erpSum.lowStockTotal} 項商品庫存低於 20%（補貨提醒）</div><div class="anomaly-desc">🆘 零庫存 ${erpSum.lowStockOutOfStockCount} 項 ｜ 🔴 &lt;10% ${erpSum.lowStockCriticalCount} 項 ｜ 🟠 10~20% ${erpSum.lowStockWarningCount} 項</div></div><div class="arrow">></div></div>`;
+    }
     if (erpSum && erpSum.stalledRegularTotal > 0) {
         html += `<div class="anomaly-item" onclick="openWeeklyErpAlertModal('customers')"><div class="anomaly-icon">📉</div><div class="anomaly-text"><div class="anomaly-title">${erpSum.stalledRegularTotal} 家正常客戶已超過 1 週沒出貨</div><div class="anomaly-desc">🔴 主力高單價 ${erpSum.stalledHighCount} 家 ｜ 🟠 固定客戶 ${erpSum.stalledNormalCount} 家（基準日 ${weeklyErpAlerts.asOfYmd}）</div></div><div class="arrow">></div></div>`;
     }
@@ -617,34 +625,102 @@ function renderHomeAlerts(miss, pendings) {
 function maybePopupWeeklyErpAlerts() {
     if (!weeklyErpAlerts || !weeklyErpAlerts.summary) return;
     const s = weeklyErpAlerts.summary;
-    if (s.stalledRegularTotal <= 0 && s.slowInventoryTotal <= 0) return;
+    if (s.stalledRegularTotal <= 0 && s.slowInventoryTotal <= 0 && (s.lowStockTotal || 0) <= 0) return;
     const todayKey = new Date().toISOString().slice(0, 10);
     const seenKey = `hoho_weekly_erp_alert_seen_${todayKey}_${weeklyErpAlerts.asOfYmd}`;
     if (localStorage.getItem(seenKey)) return;
     localStorage.setItem(seenKey, '1');
 
-    const topCustHtml = (weeklyErpAlerts.stalledRegular || []).slice(0, 5).map(c =>
-        `<div style="padding:6px 8px;background:#FCE8E6;border-radius:8px;margin-bottom:5px;font-size:12px;text-align:left;"><b>${c.tier === 'HIGH' ? '🔴' : '🟠'} ${escHtml(c.customerName)}</b>（${escHtml(c.salesRep)}）<br><span style="color:#5F6368;">這個客戶已經 <b>${c.daysSinceLastShip} 天</b>沒有出貨了（上次 ${escHtml(c.lastShipDate)}）</span></div>`
+    const topCustHtml = (weeklyErpAlerts.stalledRegular || []).slice(0, 3).map(c =>
+        `<div style="padding:6px 8px;background:#FCE8E6;border-radius:8px;margin-bottom:5px;font-size:12px;text-align:left;"><b>${c.tier === 'HIGH' ? '🔴' : '🟠'} ${escHtml(c.customerName)}</b>（${escHtml(c.salesRep)}）<br><span style="color:#5F6368;">已 <b>${c.daysSinceLastShip} 天</b>未出貨（上次 ${escHtml(c.lastShipDate)}）</span></div>`
+    ).join('');
+    const topLowHtml = (weeklyErpAlerts.lowStockItems || []).slice(0, 3).map(p =>
+        `<div style="padding:6px 8px;background:#FFF3E0;border-radius:8px;margin-bottom:5px;font-size:12px;text-align:left;"><b>${p.severity === 'OUT_OF_STOCK' ? '🆘' : '🔴'} [${escHtml(p.sku)}] ${escHtml(p.name)}</b><br><span style="color:#5F6368;">水位 <b>${p.stockLevelPct}%</b>（剩 ${p.validStock}${escHtml(p.unit)} / 約 ${p.daysOfStock} 天）｜建議補 <b>${p.suggestedReorderQty}${escHtml(p.unit)}</b></span></div>`
     ).join('');
     const staleWarn = weeklyErpAlerts.isDataStale
         ? `<div style="font-size:11px;color:#B06000;background:#FEF7E0;padding:6px 8px;border-radius:8px;margin-bottom:8px;">⚠️ 雲端最新鼎新銷貨日為 ${escHtml(weeklyErpAlerts.latestSalesDate)}（基準日試算），放入最新銷貨檔即即時刷新</div>`
         : '';
 
     Swal.fire({
-        title: '🚨 客戶停單 ＆ 呆滯庫存提醒',
+        title: '🚨 營運異常與低庫存 20% 提醒',
         html: `${staleWarn}
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
-                <div style="background:#FCE8E6;padding:10px;border-radius:10px;"><div style="font-size:20px;font-weight:900;color:#D93025;">${s.stalledRegularTotal} 家</div><div style="font-size:11px;color:#5F6368;">逾 1 週未出貨客戶</div></div>
-                <div style="background:#FEF7E0;padding:10px;border-radius:10px;"><div style="font-size:20px;font-weight:900;color:#B06000;">${s.slowInventoryTotal} 項</div><div style="font-size:11px;color:#5F6368;">月零出貨／&lt;1/10庫存</div></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;">
+                <div style="background:#FCE8E6;padding:8px 4px;border-radius:10px;"><div style="font-size:18px;font-weight:900;color:#D93025;">${s.lowStockTotal || 0} 項</div><div style="font-size:10px;color:#5F6368;">低於20%補貨</div></div>
+                <div style="background:#FCE8E6;padding:8px 4px;border-radius:10px;"><div style="font-size:18px;font-weight:900;color:#D93025;">${s.stalledRegularTotal} 家</div><div style="font-size:10px;color:#5F6368;">逾1週停單</div></div>
+                <div style="background:#FEF7E0;padding:8px 4px;border-radius:10px;"><div style="font-size:18px;font-weight:900;color:#B06000;">${s.slowInventoryTotal} 項</div><div style="font-size:10px;color:#5F6368;">滯銷/&lt;1/10</div></div>
             </div>
-            ${topCustHtml}`,
+            ${topLowHtml}${topCustHtml}`,
         icon: 'warning',
         showCancelButton: true,
-        confirmButtonText: '📋 查看完整名單',
+        confirmButtonText: '📋 檢視與 A4 列印',
         cancelButtonText: '稍後再看',
         confirmButtonColor: '#263A52'
-    }).then(r => { if (r.isConfirmed) openWeeklyErpAlertModal('customers'); });
+    }).then(r => { if (r.isConfirmed) openWeeklyErpAlertModal((s.lowStockTotal || 0) > 0 ? 'lowstock' : 'customers'); });
 }
+
+window.openErpA4PrintReport = async (type, salesRep = '') => {
+    if (!bossConsoleKey) return Swal.fire('權限不足', '請先以總經理／副總身分登入', 'warning');
+    showLoading("產生 A4（12pt）列印報表中...");
+    try {
+        const qs = new URLSearchParams({ type });
+        if (salesRep && salesRep !== 'ALL') qs.set('salesRep', salesRep);
+        const res = await fetch(`${BOT_API_BASE}/api/boss-console/weekly-alerts/print?${qs.toString()}`, {
+            headers: { 'x-boss-key': bossConsoleKey },
+            cache: 'no-store'
+        });
+        if (!res.ok) throw new Error(`無法產出報表 (${res.status})`);
+        const html = await res.text();
+        const win = window.open('', '_blank');
+        if (!win) {
+            const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `禾禾園_${type}_A4_12pt報表.html`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            Swal.fire('已下載列印檔', '瀏覽器封鎖彈出視窗，已改為下載 A4（12pt）報表 HTML，點開即可直接列印！', 'info');
+            return;
+        }
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+    } catch (e) {
+        Swal.fire('產表失敗', e.message || '連線異常', 'error');
+    } finally {
+        hideLoading();
+    }
+};
+
+window.downloadErpCsvReport = async (type, salesRep = '') => {
+    if (!bossConsoleKey) return Swal.fire('權限不足', '請先以總經理／副總身分登入', 'warning');
+    showLoading("下載 Excel 明細中...");
+    try {
+        const qs = new URLSearchParams({ type });
+        if (salesRep && salesRep !== 'ALL') qs.set('salesRep', salesRep);
+        const res = await fetch(`${BOT_API_BASE}/api/boss-console/weekly-alerts/csv?${qs.toString()}`, {
+            headers: { 'x-boss-key': bossConsoleKey },
+            cache: 'no-store'
+        });
+        if (!res.ok) throw new Error(`下載失敗 (${res.status})`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const nameMap = { lowstock: '低於20%低庫存補貨名單', inventory: '呆滯與低週轉庫存名單', customers: '停單客戶名單' };
+        a.download = `${nameMap[type] || '營運異常名單'}_${(weeklyErpAlerts?.asOfYmd || '').replace(/-/g, '') || 'latest'}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    } catch (e) {
+        Swal.fire('下載失敗', e.message || '連線異常', 'error');
+    } finally {
+        hideLoading();
+    }
+};
 
 window.openWeeklyErpAlertModal = (tab = 'customers') => {
     if (!weeklyErpAlerts) {
@@ -656,17 +732,28 @@ window.openWeeklyErpAlertModal = (tab = 'customers') => {
         ? `<div style="background:var(--warning-bg);color:#8A5300;padding:8px 10px;border-radius:10px;font-size:11px;font-weight:700;margin-bottom:10px;">⚠️ 雲端最新鼎新銷貨日為 ${escHtml(d.latestSalesDate)}（距今 ${d.dataLagDays} 天），目前以 ${escHtml(d.asOfYmd)} 為基準日統計。</div>`
         : `<div style="background:var(--success-bg);color:var(--success);padding:8px 10px;border-radius:10px;font-size:11px;font-weight:700;margin-bottom:10px;">✅ 鼎新銷貨已同步至 ${escHtml(d.latestSalesDate)}（基準日：${escHtml(d.asOfYmd)}）</div>`;
 
-    const tabBar = `<div class="tabs" style="margin-bottom:10px;">
+    const tabBar = `<div class="tabs" style="margin-bottom:10px;display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+        <div class="tab ${tab === 'lowstock' ? 'active' : ''}" onclick="openWeeklyErpAlertModal('lowstock')">🔴 低於20%補貨 (${s.lowStockTotal || 0})</div>
         <div class="tab ${tab === 'customers' ? 'active' : ''}" onclick="openWeeklyErpAlertModal('customers')">📉 停單客戶 (${s.stalledRegularTotal})</div>
         <div class="tab ${tab === 'zero' ? 'active' : ''}" onclick="openWeeklyErpAlertModal('zero')">🚨 月零出貨 (${s.zeroShip30dCount})</div>
         <div class="tab ${tab === 'low' ? 'active' : ''}" onclick="openWeeklyErpAlertModal('low')">⚠️ 出貨比&lt;1/10 (${s.lowRatioCount})</div>
     </div>`;
 
     let listHtml = '';
-    if (tab === 'customers') {
+    if (tab === 'lowstock') {
+        const rows = d.lowStockItems || [];
+        listHtml = rows.length ? rows.map(p => `
+            <div style="padding:11px;background:#F8F9FA;border-radius:10px;margin-bottom:8px;border-left:4px solid ${p.severity === 'WARNING_20' ? 'var(--warning)' : 'var(--danger)'};">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:900;color:var(--navy);">
+                    <span>${p.severity === 'OUT_OF_STOCK' ? '🆘' : p.severity === 'CRITICAL_10' ? '🔴' : '🟠'} [${escHtml(p.sku)}] ${escHtml(p.name)}</span>
+                    <span style="color:${p.severity === 'WARNING_20' ? '#B06000' : 'var(--danger)'};white-space:nowrap;">水位 ${p.stockLevelPct}%</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-sub);margin-top:4px;">現庫存 <b>${p.validStock}${escHtml(p.unit)}</b>（約剩 <b>${p.daysOfStock} 天</b>）｜月出 ${p.shipped30d}｜👉 建議補貨 <b style="color:var(--danger);">${p.suggestedReorderQty}${escHtml(p.unit)}</b>｜庫別：${escHtml(p.warehouseSummary)}</div>
+            </div>`).join('') : '<div style="text-align:center;padding:24px;color:var(--success);font-weight:bold;">🎉 目前全品項庫存皆高於 20%，暫無急需補貨品項！</div>';
+    } else if (tab === 'customers') {
         const reps = ['ALL', ...(d.stalledBySalesRep || []).map(x => x.salesRep)];
         const repPills = `<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:6px;">` +
-            reps.map(r => `<span onclick="weeklyErpRepFilter='${escHtml(r)}';openWeeklyErpAlertModal('customers')" style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer;background:${weeklyErpRepFilter === r ? 'var(--navy)' : '#EEF2F6'};color:${weeklyErpRepFilter === r ? '#fff' : 'var(--navy)'};">${r === 'ALL' ? '全部業務' : escHtml(r)}</span>`).join('') + `</div>`;
+            reps.map(r => `<span data-rep="${escHtml(r)}" onclick="weeklyErpRepFilter=this.dataset.rep;openWeeklyErpAlertModal('customers')" style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer;background:${weeklyErpRepFilter === r ? 'var(--navy)' : '#EEF2F6'};color:${weeklyErpRepFilter === r ? '#fff' : 'var(--navy)'};">${r === 'ALL' ? '全部業務' : escHtml(r)}</span>`).join('') + `</div>`;
         const rows = (d.stalledRegular || []).filter(c => weeklyErpRepFilter === 'ALL' || c.salesRep === weeklyErpRepFilter);
         listHtml = repPills + (rows.length ? rows.map(c => `
             <div style="padding:11px;background:#F8F9FA;border-radius:10px;margin-bottom:8px;border-left:4px solid ${c.tier === 'HIGH' ? 'var(--danger)' : 'var(--warning)'};">
@@ -699,12 +786,12 @@ window.openWeeklyErpAlertModal = (tab = 'customers') => {
             </div>`).join('') : '<div style="text-align:center;padding:24px;color:var(--success);font-weight:bold;">✅ 目前無出貨比例不到 1/10 之商品！</div>';
     }
 
-    const csvType = tab === 'customers' ? 'customers' : 'inventory';
-    const csvUrl = `${BOT_API_BASE}/api/boss-console/weekly-alerts/csv?key=${encodeURIComponent(bossConsoleKey)}&type=${csvType}`;
+    const reportType = tab === 'lowstock' ? 'lowstock' : tab === 'customers' ? 'customers' : 'inventory';
+    const repParam = tab === 'customers' ? weeklyErpRepFilter : '';
     const footer = `
-        <a href="${csvUrl}" target="_blank" class="btn-outline" style="text-align:center;text-decoration:none;border-color:var(--navy);color:var(--navy);">📥 下載 Excel</a>
-        <button class="btn-fill" onclick="closeModal();switchNav('viewAI',document.querySelectorAll('.nav-item')[4]);sendAiQuick('推播週一預警給業務')">📢 推播業務群</button>`;
-    openModal("🚨 週一停單客戶 ＆ 滯銷庫存預警", staleBanner + tabBar + listHtml, footer);
+        <button class="btn-fill" style="background:#0F766E;" data-type="${reportType}" data-rep="${escHtml(repParam)}" onclick="openErpA4PrintReport(this.dataset.type,this.dataset.rep)">🖨️ A4 列印 (12pt)</button>
+        <button class="btn-outline" style="border-color:var(--navy);color:var(--navy);" data-type="${reportType}" data-rep="${escHtml(repParam)}" onclick="downloadErpCsvReport(this.dataset.type,this.dataset.rep)">📥 Excel</button>`;
+    openModal("🚨 營運預警 ＆ 庫存管理中心（A4・12pt）", staleBanner + tabBar + listHtml, footer);
 };
 
 function renderDeptStatus(depts) {
