@@ -787,14 +787,20 @@ window.openWeeklyErpAlertModal = (tab = 'customers') => {
             </div>`).join('') : '<div style="text-align:center;padding:24px;color:var(--success);font-weight:bold;">🎉 此分類目前無超過 7 天未出貨客戶！</div>');
     } else if (tab === 'zero') {
         const rows = d.zeroShip30d || [];
-        listHtml = rows.length ? rows.map(p => `
+        listHtml = rows.length ? rows.map(p => {
+            const topBuyers = Array.isArray(p.topCustomers) && p.topCustomers.length
+                ? `<div style="font-size:11px;color:#0F766E;font-weight:700;margin-top:4px;">👥 原主力前3名：${p.topCustomers.map((b, idx) => `${idx + 1}. ${escHtml(b.customerName)}(${b.totalQty}${escHtml(p.unit)}${b.salesRep && b.salesRep !== '公司' ? '/' + escHtml(b.salesRep) : ''})`).join('、')}</div>`
+                : '';
+            return `
             <div style="padding:11px;background:#F8F9FA;border-radius:10px;margin-bottom:8px;border-left:4px solid var(--danger);">
                 <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:900;color:var(--navy);">
                     <span>[${escHtml(p.sku)}] ${escHtml(p.name)}</span>
                     <span style="color:var(--danger);white-space:nowrap;">庫存 ${p.validStock}${escHtml(p.unit)}</span>
                 </div>
                 <div style="font-size:11px;color:var(--text-sub);margin-top:4px;">🚨 近 30 天零出貨 ｜ 庫別：${escHtml(p.warehouseSummary)} ｜ 上次出貨：${escHtml(p.lastShipDate || '逾90天無紀錄')}</div>
-            </div>`).join('') : '<div style="text-align:center;padding:24px;color:var(--success);font-weight:bold;">✅ 目前無近 30 天零出貨商品！</div>';
+                ${topBuyers}
+            </div>`;
+        }).join('') : '<div style="text-align:center;padding:24px;color:var(--success);font-weight:bold;">✅ 目前無近 30 天零出貨商品！</div>';
     } else {
         const rows = d.lowRatioItems || [];
         listHtml = rows.length ? rows.map(p => `
