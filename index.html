@@ -141,7 +141,7 @@
 </div>
 
 <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbw60wzR55r8KsTX9xonM9wJaeVmx62pIE-vaMvrLhTuSvf4d9jTzGEnQznWJ7SYo55OGA/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbwpBQWJQfEPSZlcglHakr4pV6QXWrhi5xTZQIKqNC-XjkgDzWbegRqy-B5ENm3zdGohDQ/exec";
     
     // 🚀 盧嬿婷已加入彈性打卡免判定名單中
     const FLEX_WORKERS = ["陳美玲", "簡金嬌", "盧嬿婷"]; 
@@ -270,7 +270,8 @@
             box.innerHTML = "🖥️ 禁止使用電腦打卡<br>請拿起您的手機進行操作。";
             box.className = "gps-box gps-fail"; btn.disabled = true; btn.innerText = "請使用手機打卡"; return; 
         }
-        const isFlexWorker = FLEX_WORKERS.includes(currentName);
+        const empRec = (globalDB && globalDB.employees) ? globalDB.employees.find(r => String(r[0] || "").trim() === currentName) : null;
+        const isFlexWorker = FLEX_WORKERS.includes(currentName) || (empRec && String(empRec[15] || "").trim() === "Y");
         const isNoGpsWorker = NO_GPS_WORKERS.includes(currentName); 
         if (isFlexWorker || isNoGpsWorker) { box.innerText = "🏃 免定位模式已啟動"; box.className = "gps-box gps-ok"; btn.disabled = false; btn.innerText = "送出打卡"; return; }
         if (userLat === null || userLon === null) { 
@@ -286,8 +287,13 @@
             const cacheBusterUrl = API_URL + "?t=" + new Date().getTime();
             const res = await fetch(cacheBusterUrl); 
             globalDB = await res.json();
-            const validEmp = globalDB.employees.filter(r => r[0] !== "姓名" && r[0] !== "");
-            const opts = validEmp.map(r => `<option value="${r[0]}">${r[0]}</option>`).join('');
+            const escOpt = s => String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+            const validEmp = (globalDB.employees || []).filter(r => {
+                const n = String(r[0] || "").trim();
+                const st = String(r[11] || r[19] || "").trim();
+                return n && n !== "姓名" && !st.includes("離職");
+            });
+            const opts = validEmp.map(r => { const n = String(r[0]).trim(); return `<option value="${escOpt(n)}">${escOpt(n)}</option>`; }).join('');
             document.getElementById('attName').innerHTML = opts; 
             document.getElementById('lvName').innerHTML = opts; 
             document.getElementById('prfName').innerHTML = opts;
