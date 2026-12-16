@@ -280,13 +280,14 @@ window.onerror = function(msg, url, line) {
 var ATTENDANCE_API_URL = "https://script.google.com/macros/s/AKfycbwpBQWJQfEPSZlcglHakr4pV6QXWrhi5xTZQIKqNC-XjkgDzWbegRqy-B5ENm3zdGohDQ/exec";
 var REPORT_API_URL = "https://script.google.com/macros/s/AKfycbzpmg2hyolDllQpCZQfYN0kYiEdwm0EfSfZRRDgA_dLgSdbLJ8rMwxEQ6Cg0EK3QuHbvg/exec";
 var TOP_BOSSES = ["蔡政達", "楊盟吉", "范愛珠"], HR_MANAGERS = ["姜道凌"], EXTRA_MANAGERS = ["許翊宏", "吳宏文"];
+var FLEX_OVERNIGHT_USERS = ["簡金嬌", "陳美玲"];
 var HOLIDAYS_2026 = ["2026-01-01","2026-02-16","2026-02-17","2026-02-18","2026-02-19","2026-02-20","2026-02-21","2026-02-22","2026-02-27","2026-02-28","2026-04-03","2026-04-04","2026-05-01","2026-06-19","2026-09-25","2026-10-09","2026-10-10"];
 var COMPANY_POINTS = [[24.956650267283113, 121.3938601653661], [24.956830628733815, 121.39535070338536]];
 var ALLOWED_DIST = 1000;
 
 var currentUser = "", userLat = null, userLon = null, isWithinRange = false, gpsWatchId = null;
 var globalDB = null, currentMonthAttData = [], selectedStatus = "";
-var myIsManager = false, myIsFlex = false, myIsSpoof = false;
+var myIsManager = false, myIsFlex = false, myIsFlexShift = false, myIsSpoof = false;
 var todayHasIn = false, todayHasOut = false, monthlyMissingCount = 0, monthlyMissingDates = [];
 var reportBlockCount = 0, errBlockCount = 0;
 
@@ -381,11 +382,18 @@ function initGPS(isManualRetry) {
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
 }
 
+var isFlexShiftUser = function() {
+    var dept = getMyDept();
+    return myIsFlex || FLEX_OVERNIGHT_USERS.indexOf(currentUser) !== -1 || dept === "打單行政部";
+};
+
 function parsePermissions() {
     var emp = getEmp();
+    myIsFlexShift = isFlexShiftUser();
     if (!emp) return;
     myIsManager = (emp[14] === "Y") || isBossUser() || isHRUser() || isExtraMgrUser();
     myIsFlex = (emp[15] === "Y");
+    myIsFlexShift = isFlexShiftUser();
     myIsSpoof = (emp[16] === "Y");
     $('lblHistTeam').style.display = myIsManager ? 'block' : 'none';
     if (myIsManager) $('lblHistTeam').innerText = "團隊管理";
@@ -427,7 +435,7 @@ function loadAvatar() {
 }
 function showMainScreen() {
     $('loginScreen').style.display = 'none'; $('mainScreen').style.display = 'flex';
-    $('displayUserName').innerText = currentUser; loadAvatar(); handleTypeChange();
+    $('displayUserName').innerText = currentUser; myIsFlexShift = isFlexShiftUser(); loadAvatar(); handleTypeChange();
 }
 function showUserMenu() {
     if (typeof Swal !== "undefined") {
@@ -513,7 +521,7 @@ function renderHomeAlerts() {
 
     var now = new Date(), hr = now.getHours(), ym = now.getFullYear() + '-' + pad(now.getMonth() + 1), isOff = false;
     if (globalDB && globalDB.schedule) for (var s = 0; s < globalDB.schedule.length; s++) if (globalDB.schedule[s][0] === ym && globalDB.schedule[s][1] === currentUser && globalDB.schedule[s][2 + now.getDate()] === "排休") { isOff = true; break; }
-    if (!isOff) {
+    if (!isOff && !myIsFlexShift) {
         if (hr >= 9 && !todayHasIn) html += '<div style="background:#fce8e6;padding:12px 16px;border-radius:12px;border:1px solid #fad2cf;margin-bottom:10px;display:flex;align-items:center;gap:8px;"><span style="font-size:18px;">⚠️</span><span style="font-size:13px;font-weight:bold;color:#d93025;">注意：您今日尚未打「上班卡」！</span></div>';
         else if (hr >= 17 && todayHasIn && !todayHasOut) html += '<div style="background:#fce8e6;padding:12px 16px;border-radius:12px;border:1px solid #fad2cf;margin-bottom:10px;display:flex;align-items:center;gap:8px;"><span style="font-size:18px;">⚠️</span><span style="font-size:13px;font-weight:bold;color:#d93025;">注意：您今日尚未打「下班卡」！</span></div>';
     }
@@ -547,11 +555,11 @@ function handleTypeChange() {
     $('statusList').innerHTML = "";
     var btns = [];
     if (type === "上班") {
-        btns = myIsFlex
+        btns = myIsFlexShift
             ? ["打卡紀錄 (彈性上班)", "遲到", "請假後上班", "外出回廠上班", "外勤/遠端打卡"]
             : [mins < 440 ? "個人因素提早上班" : (mins <= 450 ? "正常上班" : "遲到"), "請假後上班", "外出回廠上班", "外勤/遠端打卡"];
     } else {
-        btns = myIsFlex
+        btns = myIsFlexShift
             ? ["打卡紀錄 (彈性下班)", "經主管核准加班", "值班(換補休)", "外出暫時下班", "外勤/遠端打卡"]
             : (mins >= 1010 ? (myDept === "運輸部" ? ["勤務結束下班", "因個人因素延後下班"] : ["因個人因素延後下班", "經主管核准加班"]) : ["正常下班"]).concat(["值班(換補休)", "外出暫時下班", "外勤/遠端打卡"]);
     }
@@ -613,29 +621,59 @@ function checkTodayAttendance() {
         });
         currentMonthAttData = Object.keys(unique).map(function(k) { return unique[k]; });
 
-        var hasIn = false, hasOut = false, inTime = "", outTime = "", daily = {};
+        var hasIn = false, hasOut = false, inTime = "", outTime = "";
         var todayStr = now.getFullYear() + '/' + pad(now.getMonth() + 1) + '/' + pad(now.getDate());
         var currPrefix = now.getFullYear() + '/' + pad(now.getMonth() + 1);
+        var myLogs = [];
         for (var k = 1; k < currentMonthAttData.length; k++) {
             var row = currentMonthAttData[k], rd = parseDateSafelyJS(row[0]);
             if (String(row[1]).trim() !== currentUser || isNaN(rd.getTime())) continue;
-            var rt = String(row[3]).trim(), ds = rd.getFullYear() + '/' + pad(rd.getMonth() + 1) + '/' + pad(rd.getDate());
-            if (!daily[ds]) daily[ds] = { in: false, out: false };
-            if (rt.indexOf("上班") !== -1) daily[ds].in = true;
-            if (rt.indexOf("下班") !== -1) daily[ds].out = true;
-            if (ds === todayStr) {
+            var rt = String(row[3]).trim();
+            if (rt.indexOf("上班") === -1 && rt.indexOf("下班") === -1) continue;
+            myLogs.push({ time: rd, isIn: rt.indexOf("上班") !== -1, ds: rd.getFullYear() + '/' + pad(rd.getMonth() + 1) + '/' + pad(rd.getDate()) });
+            if (rd.getFullYear() + '/' + pad(rd.getMonth() + 1) + '/' + pad(rd.getDate()) === todayStr) {
                 var st = pad(rd.getHours()) + ':' + pad(rd.getMinutes());
                 if (rt.indexOf("上班") !== -1) { hasIn = true; inTime = st; }
                 if (rt.indexOf("下班") !== -1) { hasOut = true; outTime = st; }
             }
         }
-        monthlyMissingDates = Object.keys(daily).sort().filter(function(d) {
-            return d !== todayStr && d.indexOf(currPrefix) === 0 && (daily[d].in !== daily[d].out);
-        }).map(function(d) { var p = d.split('/'); return p[1] + '/' + p[2] + ' (' + (!daily[d].in ? '缺上班' : '缺下班') + ')'; });
-        monthlyMissingCount = monthlyMissingDates.length; todayHasIn = hasIn; todayHasOut = hasOut;
+        // 依時間順序進行跨夜班次配對（22 小時內之跨夜隔天下班自動配回前一日上班，不再誤判漏打卡）
+        myLogs.sort(function(a, b) { return a.time - b.time; });
+        var shifts = [], pIn = null, MAX_SHIFT_MS = 22 * 3600000;
+        myLogs.forEach(function(l) {
+            if (l.isIn) {
+                if (pIn) shifts.push({ inLog: pIn, outLog: null });
+                pIn = l;
+            } else {
+                if (pIn && (l.time - pIn.time) <= MAX_SHIFT_MS) {
+                    shifts.push({ inLog: pIn, outLog: l });
+                    pIn = null;
+                } else {
+                    if (pIn) { shifts.push({ inLog: pIn, outLog: null }); pIn = null; }
+                    shifts.push({ inLog: null, outLog: l });
+                }
+            }
+        });
+        if (pIn) shifts.push({ inLog: pIn, outLog: null });
 
-        $('cardAttStatus').innerHTML = (hasIn && hasOut) ? '<span style="color:var(--primary);">✅ 已下班 (' + outTime + ')</span>'
-            : (hasIn ? '<span style="color:#0f9d58;">✅ 已上班 (' + inTime + ')</span>' : '<span style="color:var(--text-sub);">尚未打卡</span>');
+        var activeOvernightIn = null;
+        if (pIn && pIn.ds !== todayStr && (now - pIn.time) <= 20 * 3600000) activeOvernightIn = pIn;
+
+        monthlyMissingDates = [];
+        shifts.forEach(function(s) {
+            if (s.inLog && s.outLog) return;
+            var ref = s.inLog || s.outLog;
+            if (ref.ds === todayStr || ref.ds.indexOf(currPrefix) !== 0) return;
+            if (activeOvernightIn && s.inLog === activeOvernightIn) return;
+            var p = ref.ds.split('/');
+            monthlyMissingDates.push(p[1] + '/' + p[2] + ' (' + (!s.inLog ? '缺上班' : '缺下班') + ')');
+        });
+        monthlyMissingCount = monthlyMissingDates.length; todayHasIn = hasIn || Boolean(activeOvernightIn); todayHasOut = hasOut;
+
+        $('cardAttStatus').innerHTML = activeOvernightIn
+            ? '<span style="color:#0f9d58;">🌙 跨夜值班中 (' + pad(activeOvernightIn.time.getMonth() + 1) + '/' + pad(activeOvernightIn.time.getDate()) + ' ' + pad(activeOvernightIn.time.getHours()) + ':' + pad(activeOvernightIn.time.getMinutes()) + ' 上班)</span>'
+            : ((hasIn && hasOut) ? '<span style="color:var(--primary);">✅ 已下班 (' + outTime + ')</span>'
+            : (hasIn ? '<span style="color:#0f9d58;">✅ 已上班 (' + inTime + ')</span>' : (hasOut ? '<span style="color:var(--primary);">✅ 跨夜已下班 (' + outTime + ')</span>' : '<span style="color:var(--text-sub);">尚未打卡</span>')));
         if ($('viewHistory').className.indexOf('active') !== -1) renderHistory();
         renderHomeAlerts();
     }).catch(function() { $('cardAttStatus').innerText = "無法載入"; });
@@ -881,13 +919,30 @@ function submitPunchCorrection() {
     var pDate = $('pcDate').value, pTime = $('pcTime').value, pType = $('pcType').value, pReason = $('pcReason').value;
     if (!pDate || !pTime || !pReason) return showAlert('提示', '請填寫完整補登日期、時間與原因！', 'warning');
     var hr = parseInt(pTime.split(':')[0], 10);
-    if (pType === "上班" && hr >= 12) return showAlert('時段錯誤 ⚠️', '您選擇的上班時間是 下午 ' + pTime + '！\n\n系統偵測異常，請檢查手機時間滾輪的「上午(AM) / 下午(PM)」是不是選錯了喔！', 'error');
-    if (pType === "下班" && hr < 12 && hr > 4) return showAlert('時段錯誤 ⚠️', '您選擇的下班時間是 上午 ' + pTime + '！\n\n系統偵測異常，請檢查手機時間滾輪的「上午(AM) / 下午(PM)」是不是選錯了喔！', 'error');
-    showLoading("申請送出中...");
-    var dt = pDate + "T" + pTime;
-    fetchApi(ATTENDANCE_API_URL, { action: "write", sheetName: "leave", name: currentUser, leaveType: "打卡補登", start: dt, end: dt, reason: '【補登' + pType + '卡】' + pReason, agent: "無", imageFile: "", managerOverride: false })
-    .then(function(t) { hideLoading(); if (t === "Success") showAlert('成功', '補登申請已送出！請等待主管審核。', 'success', function() { location.reload(); }); else showAlert('失敗', t, 'error'); })
-    .catch(function(e) { hideLoading(); showAlert('錯誤', e.message, 'error'); });
+    var isFlex = myIsFlexShift || isFlexShiftUser();
+    var sendReq = function() {
+        showLoading("申請送出中...");
+        var dt = pDate + "T" + pTime;
+        fetchApi(ATTENDANCE_API_URL, { action: "write", sheetName: "leave", name: currentUser, leaveType: "打卡補登", start: dt, end: dt, reason: '【補登' + pType + '卡】' + pReason, agent: "無", imageFile: "", managerOverride: false })
+        .then(function(t) { hideLoading(); if (t === "Success") showAlert('成功', '補登申請已送出！請等待主管審核。', 'success', function() { location.reload(); }); else showAlert('失敗', t, 'error'); })
+        .catch(function(e) { hideLoading(); showAlert('錯誤', e.message, 'error'); });
+    };
+    if (!isFlex) {
+        if (pType === "上班" && hr >= 12) return showAlert('時段錯誤 ⚠️', '您選擇的上班時間是 下午 ' + pTime + '！\n\n系統偵測異常，請檢查手機時間滾輪的「上午(AM) / 下午(PM)」是不是選錯了喔！', 'error');
+        if (pType === "下班" && hr < 12 && hr > 4) return showAlert('時段錯誤 ⚠️', '您選擇的下班時間是 上午 ' + pTime + '！\n\n系統偵測異常，請檢查手機時間滾輪的「上午(AM) / 下午(PM)」是不是選錯了喔！', 'error');
+        return sendReq();
+    }
+    // 彈性／跨夜班同仁（如簡金嬌、陳美玲、打單行政部）完整開放全時段 00:00~23:59 補登，僅於送出前彈出友善確認避免滾輪誤選
+    var periodTxt = hr >= 12 ? '下午/晚間 ' : '凌晨/上午 ';
+    if (typeof Swal !== "undefined") {
+        Swal.fire({
+            title: '確認補登時間',
+            text: '彈性／跨夜班補登：' + pDate + ' ' + periodTxt + pTime + '（' + pType + '卡），確認送出嗎？',
+            icon: 'question', showCancelButton: true, confirmButtonText: '確認送出', cancelButtonText: '返回修改', confirmButtonColor: 'var(--primary)'
+        }).then(function(r) { if (r.isConfirmed) sendReq(); });
+    } else {
+        sendReq();
+    }
 }
 
 // ✅ 資料驅動報表模板（一次維護 HTML + 送出格式，減少超過 120 行重複碼）
