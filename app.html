@@ -288,7 +288,7 @@ var ALLOWED_DIST = 1000;
 var currentUser = "", userLat = null, userLon = null, isWithinRange = false, gpsWatchId = null;
 var globalDB = null, currentMonthAttData = [], selectedStatus = "";
 var myIsManager = false, myIsFlex = false, myIsFlexShift = false, myIsSpoof = false;
-var todayHasIn = false, todayHasOut = false, monthlyMissingCount = 0, monthlyMissingDates = [];
+var todayHasIn = false, todayHasOut = false, attLoaded = false, monthlyMissingCount = 0, monthlyMissingDates = [];
 var reportBlockCount = 0, errBlockCount = 0;
 
 // ✅ 修正三星瀏覽器（電腦版模式 / 摺疊機 / 大螢幕）被誤判為非行動裝置
@@ -408,7 +408,7 @@ function parsePermissions() {
 }
 
 window.onload = function() {
-    var savedUser = localStorage.getItem('hohoyuan_user');
+    var savedUser = String(localStorage.getItem('hohoyuan_user') || "").trim();
     if (savedUser) { currentUser = savedUser; showMainScreen(); fetchBackendData(); checkTodayAttendance(); }
     initGPS(false);
 };
@@ -521,7 +521,7 @@ function renderHomeAlerts() {
 
     var now = new Date(), hr = now.getHours(), ym = now.getFullYear() + '-' + pad(now.getMonth() + 1), isOff = false;
     if (globalDB && globalDB.schedule) for (var s = 0; s < globalDB.schedule.length; s++) if (globalDB.schedule[s][0] === ym && globalDB.schedule[s][1] === currentUser && globalDB.schedule[s][2 + now.getDate()] === "排休") { isOff = true; break; }
-    if (!isOff && !myIsFlexShift) {
+    if (attLoaded && !isOff && !myIsFlexShift) {
         if (hr >= 9 && !todayHasIn) html += '<div style="background:#fce8e6;padding:12px 16px;border-radius:12px;border:1px solid #fad2cf;margin-bottom:10px;display:flex;align-items:center;gap:8px;"><span style="font-size:18px;">⚠️</span><span style="font-size:13px;font-weight:bold;color:#d93025;">注意：您今日尚未打「上班卡」！</span></div>';
         else if (hr >= 17 && todayHasIn && !todayHasOut) html += '<div style="background:#fce8e6;padding:12px 16px;border-radius:12px;border:1px solid #fad2cf;margin-bottom:10px;display:flex;align-items:center;gap:8px;"><span style="font-size:18px;">⚠️</span><span style="font-size:13px;font-weight:bold;color:#d93025;">注意：您今日尚未打「下班卡」！</span></div>';
     }
@@ -613,13 +613,17 @@ function checkTodayAttendance() {
         fetchApi(ATTENDANCE_API_URL, { action: "getAttendance", month: currM, key: "" }),
         fetchApi(ATTENDANCE_API_URL, { action: "getAttendance", month: prevM, key: "" }).catch(function() { return "[]"; })
     ]).then(function(results) {
-        var unique = {};
+        var seen = {}, headerRow = ["時間戳記","姓名","部門","上下班","狀態/原因","加班原因","定位點"], mergedRows = [];
         results.forEach(function(txt) {
             var arr = []; try { arr = JSON.parse(txt); } catch (e) {}
-            if (arr.length > 0 && !unique.HEADER) unique.HEADER = arr[0];
-            for (var i = 1; i < arr.length; i++) unique[arr[i][0] + "_" + arr[i][1] + "_" + arr[i][3]] = arr[i];
+            if (arr.length > 0 && Array.isArray(arr[0]) && String(arr[0][0]).indexOf("時間") !== -1) headerRow = arr[0];
+            for (var i = 1; i < arr.length; i++) {
+                var key = arr[i][0] + "_" + String(arr[i][1] || "").trim() + "_" + String(arr[i][3] || "").trim();
+                if (!seen[key]) { seen[key] = true; mergedRows.push(arr[i]); }
+            }
         });
-        currentMonthAttData = Object.keys(unique).map(function(k) { return unique[k]; });
+        currentMonthAttData = [headerRow].concat(mergedRows);
+        attLoaded = true;
 
         var hasIn = false, hasOut = false, inTime = "", outTime = "";
         var todayStr = now.getFullYear() + '/' + pad(now.getMonth() + 1) + '/' + pad(now.getDate());
@@ -860,6 +864,7 @@ window.mobileApproveLeave = function(leaveId, newStatus) {
 
 function submitAttendance() {
     if (!isMobileDevice) return showAlert('錯誤', '打卡失敗，系統偵測您並非使用行動裝置。', 'error');
+    if (!String(currentUser || "").trim()) return showAlert('登入逾時', '系統未偵測到您的員工姓名，請重新整理頁面並重新登入後再打卡！', 'error');
     var typeObj = document.querySelector('input[name="attType"]:checked'); if (!typeObj) return;
     var type = typeObj.value, reason = ($('reasonBox').style.display !== "none" ? $('punchReason').value.trim() : ""), status = selectedStatus;
     if ((/外勤|遠端/.test(status) || (/加班|值班/.test(status) && status !== "勤務結束下班")) && !reason) return showAlert('提示', '請務必填妥「事由」(例如：拜訪客戶、處理公務)！', 'warning');
@@ -877,6 +882,9 @@ function submitAttendance() {
         };
         if (errMap[res]) return showAlert(errMap[res][0], errMap[res][1], errMap[res][2]);
         if (res !== "Success") return showAlert('失敗', res, 'error');
+        attLoaded = true;
+        if (type === "上班") todayHasIn = true;
+        if (type === "下班") todayHasOut = true;
         if (!localStorage.getItem('bound_user')) localStorage.setItem('bound_user', currentUser);
         if (!(myIsSpoof && type === '下班') && (/加班|值班/.test(status) || status === "勤務結束下班")) {
             var n = new Date(), lt = n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate()) + "T" + pad(n.getHours()) + ":" + pad(n.getMinutes());

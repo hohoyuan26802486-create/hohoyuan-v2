@@ -292,13 +292,17 @@
             document.getElementById('lvName').innerHTML = opts; 
             document.getElementById('prfName').innerHTML = opts;
             document.getElementById('lvAgent').innerHTML = `<option value="無">無</option>` + opts;
-            const bound = localStorage.getItem('bound_user');
-            if(bound) {
+            const validNames = new Set(validEmp.map(r => String(r[0] || "").trim()));
+            const bound = String(localStorage.getItem('bound_user') || "").trim();
+            if (bound && validNames.has(bound)) {
                 document.getElementById('attName').value = bound; document.getElementById('attName').disabled = true;
                 document.getElementById('lvName').value = bound; document.getElementById('lvName').disabled = true;
                 document.getElementById('prfName').value = bound; document.getElementById('prfName').disabled = true;
-                syncName(bound); 
-            } else { syncName(document.getElementById('attName').value); }
+                syncName(bound);
+            } else {
+                if (bound) localStorage.removeItem('bound_user');
+                syncName(document.getElementById('attName').value);
+            }
             loadPendingProofs();
         } catch (e) { 
             Swal.fire('連線失敗', '系統無法讀取後台資料，請確認 Google 權限是否設為「所有人」。\n錯誤代碼：' + e.message, 'error'); 
@@ -318,7 +322,8 @@
 
     async function submitAttendance() {
         if (!isMobileDevice) { return Swal.fire({ icon: 'error', title: '打卡失敗', text: '系統偵測您並非使用行動裝置。' }); }
-        const name = document.getElementById('attName').value;
+        const name = String(document.getElementById('attName').value || "").trim();
+        if (!name) { return Swal.fire({ icon: 'error', title: '姓名尚未載入', text: '請先等候員工名單載入完成，或重新整理網頁並選擇您的姓名後再打卡！' }); }
         const type = document.querySelector('input[name="attType"]:checked').value;
         const overtimeReason = document.getElementById('overtimeReason') ? document.getElementById('overtimeReason').value : "";
         if ((selectedStatus.includes("加班") || selectedStatus.includes("值班")) && !overtimeReason.trim()) return Swal.fire('提示', '請填寫事由', 'warning');
@@ -363,7 +368,8 @@
     }
 
     async function submitLeave() {
-        const name = document.getElementById('lvName').value;
+        const name = String(document.getElementById('lvName').value || "").trim();
+        if (!name) return Swal.fire('提示', '請先確認已選取員工姓名！', 'warning');
         const type = document.getElementById('lvType').value;
         const start = document.getElementById('lvStart').value;
         const end = document.getElementById('lvEnd').value;

@@ -495,9 +495,11 @@ function analyzeDataAndRender() {
     window.todayLeaveList = []; window.todayOTList = []; window.todayMissingList = [];
 
     (db.employees || []).slice(1).forEach(r => {
-        if (!r[0] || String(r[19] || "").includes("離職")) return;
+        const cleanN = String(r[0] || "").trim();
+        if (!cleanN || String(r[19] || "").includes("離職")) return;
+        r[0] = cleanN;
         window.allValidEmps.push(r);
-        const d = r[1] || "未分類";
+        const d = String(r[1] || "未分類").trim();
         (depts[d] = depts[d] || { total: 0, present: 0, leave: 0 }).total++;
     });
 
@@ -506,31 +508,50 @@ function analyzeDataAndRender() {
     (db.schedule || []).slice(1).forEach(sc => { if (sc[0] === currYM && sc[2 + dayNum] === "排休") offToday.add(String(sc[1]).trim()); });
 
     (db.leave || []).slice(1).forEach(r => {
-        const st = String(r[8] || ""), type = String(r[4] || ""), s = parseDate(r[5]).getTime(), e = parseDate(r[6]).getTime();
+        const st = String(r[8] || "").trim(), type = String(r[4] || "").trim(), s = parseDate(r[5]).getTime(), e = parseDate(r[6]).getTime();
+        const empN = String(r[2] || "").trim(), empD = String(r[3] || "").trim();
         if (st.includes("待")) pendingApprovals.push(r);
-        if (st === "已生效" && type !== "打卡補登" && type !== "加班申請" && s < tomorrowT && e >= todayT) {
-            window.todayLeaveList.push({ name: r[2], dept: r[3], type, reason: r[7] || "無" });
-            if (depts[r[3]]) depts[r[3]].leave++;
+        if (["已生效", "待人事核銷", "待人事主管審核"].includes(st) && type !== "打卡補登" && type !== "加班申請" && s < tomorrowT && e >= todayT) {
+            if (!window.todayLeaveList.some(l => l.name === empN)) {
+                window.todayLeaveList.push({ name: empN, dept: empD, type, reason: r[7] || "無" });
+                if (depts[empD]) depts[empD].leave++;
+            }
         }
-        if (type.includes("加班") && s >= todayT && s < tomorrowT) window.todayOTList.push({ name: r[2], dept: r[3], status: st, reason: r[7] || "無" });
+        if (type.includes("加班") && s >= todayT && s < tomorrowT) window.todayOTList.push({ name: empN, dept: empD, status: st, reason: r[7] || "無" });
     });
 
+    const nowMs = now.getTime(), dowToday = now.getDay(), hrNow = now.getHours();
+    const isWeekend = dowToday === 0 || dowToday === 6;
     attDataThisMonth.slice(1).forEach(r => {
+        const empN = String(r[1] || "").trim();
+        if (!empN) return;
         const t = parseDate(r[0]); if (isNaN(t)) return;
-        if (`${t.getFullYear()}/${pad(t.getMonth() + 1)}/${pad(t.getDate())}` === todayStr && String(r[3]).includes("上班")) {
-            if (!window.todayPresentMap[r[1]]) {
-                window.todayPresentMap[r[1]] = `${pad(t.getHours())}:${pad(t.getMinutes())}`;
-                const emp = window.allValidEmps.find(e => e[0] === r[1]);
+        const dStr = `${t.getFullYear()}/${pad(t.getMonth() + 1)}/${pad(t.getDate())}`;
+        const rt = String(r[3] || "").trim();
+        const isTodayPunch = dStr === todayStr && (rt.includes("上班") || rt.includes("下班"));
+        const isActiveOvernight = rt.includes("上班") && t.getTime() < todayT && (nowMs - t.getTime()) <= 20 * 3600000;
+        if (isTodayPunch || isActiveOvernight) {
+            if (!window.todayPresentMap[empN]) {
+                window.todayPresentMap[empN] = isActiveOvernight
+                    ? `跨夜 ${pad(t.getHours())}:${pad(t.getMinutes())}`
+                    : `${pad(t.getHours())}:${pad(t.getMinutes())}`;
+                const emp = window.allValidEmps.find(e => e[0] === empN);
                 if (emp && depts[emp[1]]) depts[emp[1]].present++;
             }
         }
     });
 
     window.allValidEmps.forEach(emp => {
-        const n = emp[0], d = emp[1];
+        const n = emp[0], d = String(emp[1] || "").trim();
         if (window.todayPresentMap[n] || window.todayLeaveList.some(l => l.name === n)) return;
-        if (offToday.has(n)) { window.todayLeaveList.push({ name: n, dept: d, type: "排休", reason: "排班表排休" }); if (depts[d]) depts[d].leave++; }
-        else window.todayMissingList.push({ name: n, dept: d });
+        const isJianOff = n === "簡金嬌" && (dowToday === 5 || dowToday === 6);
+        const isAfternoonShiftPending = (n === "簡金嬌" || n === "陳美玲" || d === "打單行政部") && hrNow < 14;
+        if (offToday.has(n) || isJianOff || (isWeekend && n !== "簡金嬌")) {
+            window.todayLeaveList.push({ name: n, dept: d, type: isJianOff ? "固定休假" : (isWeekend ? "例休" : "排休"), reason: "排班／例休日" });
+            if (depts[d]) depts[d].leave++;
+        } else if (!isAfternoonShiftPending) {
+            window.todayMissingList.push({ name: n, dept: d });
+        }
     });
 
     const totalEmp = window.allValidEmps.length, actual = Object.keys(window.todayPresentMap).length, miss = window.todayMissingList.length;
