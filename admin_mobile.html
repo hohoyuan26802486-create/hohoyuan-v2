@@ -1306,10 +1306,18 @@ function appendAiAttachment(att) {
     const box = $('aiChatBox');
     const div = document.createElement('div');
     div.className = 'ai-msg bot';
+    const rawUrl = String(att.dataUrl || '').trim();
+    const isSafeUrl = /^https:\/\//i.test(rawUrl) || /^data:(?:image\/|text\/|application\/)/i.test(rawUrl);
+    if (!isSafeUrl) return;
+    const safeUrl = escHtml(rawUrl);
+    const isHttpUrl = /^https:\/\//i.test(rawUrl);
     if (att.type === 'image') {
-        div.innerHTML = `${att.caption ? `<div style="margin-bottom:6px;white-space:pre-wrap;">${escHtml(att.caption)}</div>` : ''}<img src="${att.dataUrl}" style="width:100%;border-radius:10px;display:block;margin-bottom:6px;"><a href="${att.dataUrl}" download="${escHtml(att.name)}" class="btn-fill" style="display:inline-block;text-decoration:none;text-align:center;padding:6px 12px;font-size:12px;">💾 下載圖片 (${escHtml(att.name)})</a>`;
+        const btnHtml = isHttpUrl
+            ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="btn-fill" style="display:inline-block;text-decoration:none;text-align:center;padding:6px 12px;font-size:12px;">🔍 查看大圖 (${escHtml(att.name)})</a>`
+            : `<a href="${safeUrl}" download="${escHtml(att.name)}" class="btn-fill" style="display:inline-block;text-decoration:none;text-align:center;padding:6px 12px;font-size:12px;">💾 下載圖片 (${escHtml(att.name)})</a>`;
+        div.innerHTML = `${att.caption ? `<div style="margin-bottom:6px;white-space:pre-wrap;">${escHtml(att.caption)}</div>` : ''}<img src="${safeUrl}" referrerpolicy="no-referrer" style="width:100%;max-height:320px;object-fit:contain;background:#fff;border-radius:10px;display:block;margin-bottom:6px;">${btnHtml}`;
     } else {
-        div.innerHTML = `${att.caption ? `<div style="margin-bottom:6px;white-space:pre-wrap;">${escHtml(att.caption)}</div>` : ''}<a href="${att.dataUrl}" download="${escHtml(att.name)}" class="btn-primary" style="display:inline-block;text-decoration:none;text-align:center;padding:8px 12px;font-size:12px;width:auto;">📥 下載檔案：${escHtml(att.name)}</a>`;
+        div.innerHTML = `${att.caption ? `<div style="margin-bottom:6px;white-space:pre-wrap;">${escHtml(att.caption)}</div>` : ''}<a href="${safeUrl}" download="${escHtml(att.name)}" class="btn-primary" style="display:inline-block;text-decoration:none;text-align:center;padding:8px 12px;font-size:12px;width:auto;">📥 下載檔案：${escHtml(att.name)}</a>`;
     }
     box.appendChild(div);
     box.scrollTop = box.scrollHeight;
