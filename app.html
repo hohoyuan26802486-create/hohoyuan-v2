@@ -150,8 +150,8 @@
             </div>
             <div class="app-form" style="display:flex;flex-direction:column;align-items:center;">
                 <div class="toggle-group">
-                    <input type="radio" name="attType" id="typeIn" value="上班" checked onchange="handleTypeChange()"><label for="typeIn">上班</label>
-                    <input type="radio" name="attType" id="typeOut" value="下班" onchange="handleTypeChange()"><label for="typeOut">下班</label>
+                    <input type="radio" name="attType" id="typeIn" value="上班" checked onchange="userTouchedAttType=true;handleTypeChange()"><label for="typeIn">上班</label>
+                    <input type="radio" name="attType" id="typeOut" value="下班" onchange="userTouchedAttType=true;handleTypeChange()"><label for="typeOut">下班</label>
                 </div>
                 <div id="holidayTypeBox" class="warning-box" style="display:none;flex-direction:column;align-items:center;width:100%;margin-top:15px;margin-bottom:0;">
                     <p style="margin-bottom:8px;">🚨 本日為假日/週末，請選擇出勤屬性：</p>
@@ -289,6 +289,7 @@ var currentUser = "", userLat = null, userLon = null, isWithinRange = false, gps
 var globalDB = null, currentMonthAttData = [], selectedStatus = "";
 var myIsManager = false, myIsFlex = false, myIsFlexShift = false, myIsSpoof = false;
 var todayHasIn = false, todayHasOut = false, attLoaded = false, monthlyMissingCount = 0, monthlyMissingDates = [];
+var todayInTimeStr = "", todayOutTimeStr = "", userTouchedAttType = false, isSubmittingPunch = false;
 var reportBlockCount = 0, errBlockCount = 0;
 
 // ✅ 修正三星瀏覽器（電腦版模式 / 摺疊機 / 大螢幕）被誤判為非行動裝置
@@ -310,6 +311,23 @@ var getEmp = function(name) {
     return null;
 };
 var getMyDept = function() { var e = getEmp(); return e ? e[1] : ""; };
+function isResignedEmpRow(empR) {
+    if (!empR) return false;
+    var st = String(empR[11] || empR[19] || "在職").trim();
+    return st.indexOf("離職") !== -1 || st.indexOf("停職") !== -1;
+}
+function getResignedNameSet() {
+    var set = {};
+    if (globalDB && globalDB.employees) {
+        for (var i = 1; i < globalDB.employees.length; i++) {
+            var r = globalDB.employees[i];
+            if (r && r[0] && r[0] !== "姓名" && isResignedEmpRow(r)) {
+                set[String(r[0]).trim()] = true;
+            }
+        }
+    }
+    return set;
+}
 
 function showLoading(text) { if ($('loadingText')) $('loadingText').innerText = text; if ($('loadingOverlay')) $('loadingOverlay').style.display = 'flex'; }
 function hideLoading() { if ($('loadingOverlay')) $('loadingOverlay').style.display = 'none'; }
@@ -508,9 +526,10 @@ function renderHomeAlerts() {
     var html = "", pendingCount = 0, myDept = getMyDept();
     var isBoss = isBossUser(), isHR = isHRUser(), isExtra = isExtraMgrUser();
     if (globalDB && globalDB.leave && (myIsManager || isBoss || isHR || isExtra)) {
+        var resignedSet = getResignedNameSet();
         for (var i = 1; i < globalDB.leave.length; i++) {
             var r = globalDB.leave[i], st = r[8];
-            if (!st || st.indexOf("待") === -1 || r[2] === currentUser) continue;
+            if (!st || st.indexOf("待") === -1 || r[2] === currentUser || resignedSet[String(r[2] || "").trim()]) continue;
             var same = isManagedBy(r[3], myDept);
             if ((st === "待主管審核" && ((same && (myIsManager || isExtra)) || isBoss)) ||
                 (st === "待副總審核" && isBoss) ||
@@ -641,10 +660,30 @@ function checkTodayAttendance() {
                 if (rt.indexOf("下班") !== -1) { hasOut = true; outTime = st; }
             }
         }
-        // 依時間順序進行跨夜班次配對（22 小時內之跨夜隔天下班自動配回前一日上班，不再誤判漏打卡）
+        // 依日期與跨夜規則進行漏打卡檢查：
+        // 1) 同一天若同時已有至少一筆「上班」與「下班」（且最後下班晚於最早上班），視為當日打卡完整，
+        //    避免因不小心連點兩次下班、或下班前誤按一次上班再補按一次下班而被誤判漏打卡。
+        // 2) 僅針對「單邊缺卡」日期再以 22 小時內跨夜班次配對（支援夜班／彈性跨夜人員）。
         myLogs.sort(function(a, b) { return a.time - b.time; });
-        var shifts = [], pIn = null, MAX_SHIFT_MS = 22 * 3600000;
+        var byDay = {};
         myLogs.forEach(function(l) {
+            if (!byDay[l.ds]) byDay[l.ds] = { ins: [], outs: [] };
+            if (l.isIn) byDay[l.ds].ins.push(l);
+            else byDay[l.ds].outs.push(l);
+        });
+        var orphanLogs = [];
+        Object.keys(byDay).sort().forEach(function(ds) {
+            var bucket = byDay[ds];
+            if (bucket.ins.length > 0 && bucket.outs.length > 0) {
+                var firstIn = bucket.ins[0], lastOut = bucket.outs[bucket.outs.length - 1];
+                if (lastOut.time >= firstIn.time) return; // 當日已有完整上班＋下班
+            }
+            if (bucket.ins.length > 0) orphanLogs.push(bucket.ins[0]);
+            if (bucket.outs.length > 0) orphanLogs.push(bucket.outs[bucket.outs.length - 1]);
+        });
+        orphanLogs.sort(function(a, b) { return a.time - b.time; });
+        var shifts = [], pIn = null, MAX_SHIFT_MS = 22 * 3600000;
+        orphanLogs.forEach(function(l) {
             if (l.isIn) {
                 if (pIn) shifts.push({ inLog: pIn, outLog: null });
                 pIn = l;
@@ -672,7 +711,17 @@ function checkTodayAttendance() {
             var p = ref.ds.split('/');
             monthlyMissingDates.push(p[1] + '/' + p[2] + ' (' + (!s.inLog ? '缺上班' : '缺下班') + ')');
         });
-        monthlyMissingCount = monthlyMissingDates.length; todayHasIn = hasIn || Boolean(activeOvernightIn); todayHasOut = hasOut;
+        monthlyMissingCount = monthlyMissingDates.length;
+        todayHasIn = hasIn || Boolean(activeOvernightIn);
+        todayHasOut = hasOut;
+        todayInTimeStr = inTime;
+        todayOutTimeStr = outTime;
+
+        // 若今日已打上班卡且尚未打下班卡，自動切換按鈕到「下班」，避免下班時忘記切換誤按上班卡
+        if (!userTouchedAttType && todayHasIn && !todayHasOut && $('typeOut')) {
+            $('typeOut').checked = true;
+            handleTypeChange();
+        }
 
         $('cardAttStatus').innerHTML = activeOvernightIn
             ? '<span style="color:#0f9d58;">🌙 跨夜值班中 (' + pad(activeOvernightIn.time.getMonth() + 1) + '/' + pad(activeOvernightIn.time.getDate()) + ' ' + pad(activeOvernightIn.time.getHours()) + ':' + pad(activeOvernightIn.time.getMinutes()) + ' 上班)</span>'
@@ -711,7 +760,7 @@ function updateAnnualLeaveUI() {
 function populateAgentDropdown() {
     if (!globalDB || !globalDB.employees) return;
     $('lvAgent').innerHTML = '<option value="無">無</option>' + globalDB.employees
-        .filter(function(r) { return r[0] && r[0] !== "姓名" && r[0] !== currentUser; })
+        .filter(function(r) { return r[0] && r[0] !== "姓名" && r[0] !== currentUser && !isResignedEmpRow(r); })
         .map(function(r) { return '<option value="' + r[0] + '">' + r[0] + '</option>'; }).join('');
 }
 function loadPendingProofs() {
@@ -784,15 +833,16 @@ function renderHistory() {
         var isBoss = isBossUser(), isHR = isHRUser(), isExtra = isExtraMgrUser();
         var canManage = function(dept) { return (isManagedBy(dept, myDept) && (myIsManager || isExtra)) || isBoss || isHR; };
 
+        var resignedSet = getResignedNameSet();
         var todayLeave = [];
         (globalDB.leave || []).slice(1).forEach(function(r) {
-            var st = r[8] || ""; if ((st !== "已生效" && st.indexOf("待") === -1) || !canManage(r[3])) return;
+            var st = r[8] || ""; if ((st !== "已生效" && st.indexOf("待") === -1) || !canManage(r[3]) || resignedSet[String(r[2] || "").trim()]) return;
             var s = parseDateSafelyJS(r[5]), e = parseDateSafelyJS(r[6]); if (isNaN(s) || isNaN(e)) return;
             var ss = s.getFullYear() + pad(s.getMonth() + 1) + pad(s.getDate()), es = e.getFullYear() + pad(e.getMonth() + 1) + pad(e.getDate());
             if (ymd >= ss && ymd <= es) todayLeave.push('• ' + r[2] + ' (' + r[3] + ') - ' + r[4] + (st.indexOf("待") !== -1 ? ' <span style="color:#f4b400;font-size:11px;font-weight:bold;">(待審核)</span>' : ''));
         });
         (globalDB.schedule || []).slice(1).forEach(function(sc) {
-            if (sc[0] === ym && sc[2 + today.getDate()] === "排休" && canManage(sc[2]) && !todayLeave.some(function(t) { return t.indexOf(sc[1]) !== -1; }))
+            if (sc[0] === ym && sc[2 + today.getDate()] === "排休" && canManage(sc[2]) && !resignedSet[String(sc[1] || "").trim()] && !todayLeave.some(function(t) { return t.indexOf(sc[1]) !== -1; }))
                 todayLeave.push('• ' + sc[1] + ' (' + sc[2] + ') - 排休');
         });
         var todayHTML = '<div style="background:#e8f0fe;padding:15px;border-radius:12px;margin-bottom:20px;border:1px solid #cce0ff;"><div style="font-weight:bold;color:var(--primary);margin-bottom:8px;font-size:14px;">🏝️ 今日休假人員</div><div style="font-size:13px;color:var(--text-main);line-height:1.6;padding-left:5px;">' + (todayLeave.length ? todayLeave.join("<br>") : "<span style='color:var(--text-sub);'>✅ 今日無人休假</span>") + '</div></div>';
@@ -800,7 +850,7 @@ function renderHistory() {
         var teamAttList = [];
         (globalDB.employees || []).forEach(function(empR) {
             var eName = empR[0], eDept = empR[1];
-            if (!eName || eName === "姓名" || String(empR[11] || "在職").indexOf("離職") !== -1 || !canManage(eDept)) return;
+            if (!eName || eName === "姓名" || isResignedEmpRow(empR) || !canManage(eDept)) return;
             var map = {}, totH = 0, totOT = 0, tTxt = "尚未打卡", tCol = "#ccc";
             currentMonthAttData.slice(1).forEach(function(row) {
                 var d = parseDateSafelyJS(row[0]);
@@ -823,9 +873,10 @@ function renderHistory() {
             teamAttList.push({ hours: totH, html: "<div class='work-hour-item'><div class='work-hour-info'><div class='work-hour-name'>" + eName + " <span style='font-size:12px;font-weight:normal;color:" + tCol + ";'>" + tTxt + "</span></div><a class='work-hour-link' onclick=\"window.viewMemberDailyDetail('" + safe + "')\">點擊查看每日明細 &gt;</a></div><div class='work-hour-stats'><div class='work-hour-val " + (totH > Object.keys(map).length * 8 ? "val-danger" : "val-primary") + "'>" + totH.toFixed(1) + " h</div>" + (totOT > 0 ? "<div class='work-hour-over'>實際超時: " + totOT.toFixed(1) + " h</div>" : "") + "</div></div>" });
         });
         teamAttList.sort(function(a, b) { return b.hours - a.hours; });
-        var teamAttHTML = '<div style="background:#fff;padding:10px 15px;border-radius:12px;margin-bottom:20px;border:1px solid #ddd;box-shadow:0 4px 10px rgba(0,0,0,.03);"><div class="team-att-header"><span class="team-att-title">⏱️ 運輸部即時工時追蹤</span><span class="team-att-badge">本月累計</span></div>' + (teamAttList.length ? teamAttList.map(function(x) { return x.html; }).join('') : "<div style='color:var(--text-sub);font-size:13px;text-align:center;padding:10px;'>部門本月尚無打卡紀錄</div>") + '</div>';
+        var teamTitle = (isBoss || isHR ? '在職員工' : (myDept || '部門')) + '即時工時追蹤';
+        var teamAttHTML = '<div style="background:#fff;padding:10px 15px;border-radius:12px;margin-bottom:20px;border:1px solid #ddd;box-shadow:0 4px 10px rgba(0,0,0,.03);"><div class="team-att-header"><span class="team-att-title">⏱️ ' + teamTitle + '</span><span class="team-att-badge">本月累計</span></div>' + (teamAttList.length ? teamAttList.map(function(x) { return x.html; }).join('') : "<div style='color:var(--text-sub);font-size:13px;text-align:center;padding:10px;'>部門本月尚無打卡紀錄</div>") + '</div>';
 
-        var tLv = (globalDB.leave || []).slice(1).filter(function(r) { return canManage(r[3]) && r[2] !== currentUser; });
+        var tLv = (globalDB.leave || []).slice(1).filter(function(r) { return canManage(r[3]) && r[2] !== currentUser && !resignedSet[String(r[2] || "").trim()]; });
         var byDesc = function(a, b) { return parseDateSafelyJS(b[5]) - parseDateSafelyJS(a[5]); };
         var pnd = tLv.filter(function(r) { return String(r[8]).indexOf('待') !== -1; }).sort(byDesc);
         var rest = tLv.filter(function(r) { return String(r[8]).indexOf('待') === -1; });
@@ -863,6 +914,7 @@ window.mobileApproveLeave = function(leaveId, newStatus) {
 };
 
 function submitAttendance() {
+    if (isSubmittingPunch) return;
     if (!isMobileDevice) return showAlert('錯誤', '打卡失敗，系統偵測您並非使用行動裝置。', 'error');
     if (!String(currentUser || "").trim()) return showAlert('登入逾時', '系統未偵測到您的員工姓名，請重新整理頁面並重新登入後再打卡！', 'error');
     var typeObj = document.querySelector('input[name="attType"]:checked'); if (!typeObj) return;
@@ -870,28 +922,60 @@ function submitAttendance() {
     if ((/外勤|遠端/.test(status) || (/加班|值班/.test(status) && status !== "勤務結束下班")) && !reason) return showAlert('提示', '請務必填妥「事由」(例如：拜訪客戶、處理公務)！', 'warning');
     if (isHolidayToday()) status = '【' + $('holidayType').value + '】' + selectedStatus;
 
-    var compInput = $('compLeaveDate'), compVal = (compInput && compInput.offsetParent !== null) ? compInput.value : "";
-    showLoading("打卡資料傳送中...");
-    fetchApi(ATTENDANCE_API_URL, { action: "write", sheetName: "attendance", name: currentUser, type: type, status: status, reason: reason, lat: userLat || "", lon: userLon || "", compLeaveDate: compVal }).then(function(res) {
-        hideLoading();
-        var errMap = {
-            Error_TooFast: ['打卡太頻繁', '您在 1 分鐘內已經成功送出過打卡紀錄了，請勿連續點擊喔！', 'warning'],
-            Error_MissingIn: ['未偵測到上班紀錄', '系統找不到您今天的上班打卡紀錄，請尋找主管進行補登作業！', 'error'],
-            Error_MissingOut: ['前次下班未打卡', '系統發現您前一次出勤忘記打下班卡，請尋找主管進行補登作業！', 'error'],
-            Duplicate: ['注意', '您剛剛已經打過卡了喔！請勿連續重複點擊！', 'warning']
-        };
-        if (errMap[res]) return showAlert(errMap[res][0], errMap[res][1], errMap[res][2]);
-        if (res !== "Success") return showAlert('失敗', res, 'error');
-        attLoaded = true;
-        if (type === "上班") todayHasIn = true;
-        if (type === "下班") todayHasOut = true;
-        if (!localStorage.getItem('bound_user')) localStorage.setItem('bound_user', currentUser);
-        if (!(myIsSpoof && type === '下班') && (/加班|值班/.test(status) || status === "勤務結束下班")) {
-            var n = new Date(), lt = n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate()) + "T" + pad(n.getHours()) + ":" + pad(n.getMinutes());
-            fetchApi(ATTENDANCE_API_URL, { action: "write", sheetName: "leave", name: currentUser, leaveType: "加班申請", start: lt, end: lt, reason: status === "勤務結束下班" ? "運輸部勤務結束" : (reason || "勤務加班"), agent: "無", imageFile: "", managerOverride: false });
+    var doSend = function() {
+        if (isSubmittingPunch) return;
+        isSubmittingPunch = true;
+        var compInput = $('compLeaveDate'), compVal = (compInput && compInput.offsetParent !== null) ? compInput.value : "";
+        showLoading("打卡資料傳送中...");
+        fetchApi(ATTENDANCE_API_URL, { action: "write", sheetName: "attendance", name: currentUser, type: type, status: status, reason: reason, lat: userLat || "", lon: userLon || "", compLeaveDate: compVal }).then(function(res) {
+            isSubmittingPunch = false;
+            hideLoading();
+            var errMap = {
+                Error_TooFast: ['打卡太頻繁', '您在 1 分鐘內已經成功送出過打卡紀錄了，請勿連續點擊喔！', 'warning'],
+                Error_MissingIn: ['未偵測到上班紀錄', '系統找不到您今天的上班打卡紀錄，請尋找主管進行補登作業！', 'error'],
+                Error_MissingOut: ['前次下班未打卡', '系統發現您前一次出勤忘記打下班卡，請尋找主管進行補登作業！', 'error'],
+                Duplicate: ['注意', '您剛剛已經打過卡了喔！請勿連續重複點擊！', 'warning']
+            };
+            if (errMap[res]) return showAlert(errMap[res][0], errMap[res][1], errMap[res][2]);
+            if (res !== "Success") return showAlert('失敗', res, 'error');
+            attLoaded = true;
+            if (type === "上班") todayHasIn = true;
+            if (type === "下班") todayHasOut = true;
+            if (!localStorage.getItem('bound_user')) localStorage.setItem('bound_user', currentUser);
+            if (!(myIsSpoof && type === '下班') && (/加班|值班/.test(status) || status === "勤務結束下班")) {
+                var n = new Date(), lt = n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate()) + "T" + pad(n.getHours()) + ":" + pad(n.getMinutes());
+                fetchApi(ATTENDANCE_API_URL, { action: "write", sheetName: "leave", name: currentUser, leaveType: "加班申請", start: lt, end: lt, reason: status === "勤務結束下班" ? "運輸部勤務結束" : (reason || "勤務加班"), agent: "無", imageFile: "", managerOverride: false });
+            }
+            showAlert('成功', '打卡成功！', 'success', function() { showLoading("同步出勤資料中..."); setTimeout(function() { location.reload(); }, 1500); });
+        }).catch(function(e) { isSubmittingPunch = false; hideLoading(); showAlert('網路錯誤', '無法傳送打卡：' + e.message, 'error'); });
+    };
+
+    // 防誤按提醒：今日已打上班卡仍點「上班」（且非外出回廠），提醒切換為「下班」
+    if (attLoaded && type === "上班" && todayHasIn && !todayHasOut && status.indexOf("外出回廠") === -1) {
+        if (typeof Swal !== "undefined") {
+            return Swal.fire({
+                title: '確認打卡類型',
+                text: '您今天已經打過上班卡' + (todayInTimeStr ? ' (' + todayInTimeStr + ')' : '') + '，您是不是要打「下班卡」呢？',
+                icon: 'question',
+                showCancelButton: true,
+                showDenyButton: true,
+                confirmButtonText: '改打下班卡',
+                denyButtonText: '仍要打上班卡',
+                cancelButtonText: '取消',
+                confirmButtonColor: '#1a73e8',
+                denyButtonColor: '#f4b400'
+            }).then(function(r) {
+                if (r.isConfirmed && $('typeOut')) {
+                    userTouchedAttType = true;
+                    $('typeOut').checked = true;
+                    handleTypeChange();
+                } else if (r.isDenied) {
+                    doSend();
+                }
+            });
         }
-        showAlert('成功', '打卡成功！', 'success', function() { showLoading("同步出勤資料中..."); setTimeout(function() { location.reload(); }, 1500); });
-    }).catch(function(e) { hideLoading(); showAlert('網路錯誤', '無法傳送打卡：' + e.message, 'error'); });
+    }
+    doSend();
 }
 
 function getBase64(file) {
