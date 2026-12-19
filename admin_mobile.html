@@ -146,6 +146,16 @@
         .slider:before { position:absolute; content:""; height:18px; width:18px; left:3px; bottom:3px; background:#fff; transition:.3s; border-radius:50%; }
         input:checked + .slider { background:var(--success); }
         input:checked + .slider:before { transform:translateX(18px); }
+        .oa-switch-lg { width:54px; height:30px; }
+        .oa-switch-lg .slider:before { height:24px; width:24px; }
+        .oa-switch-lg input:checked + .slider:before { transform:translateX(24px); }
+        .oa-master-card { border-radius:16px; padding:16px; margin-bottom:14px; color:#fff; box-shadow:0 6px 18px rgba(0,0,0,.1); transition:.2s; }
+        .oa-master-card.running { background:linear-gradient(135deg,#0F9D58 0%,#137333 100%); }
+        .oa-master-card.stopped { background:linear-gradient(135deg,#D93025 0%,#A50E0E 100%); }
+        .oa-feat-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 0; border-bottom:1px solid #F1F3F4; }
+        .oa-feat-row:last-child { border-bottom:none; }
+        .oa-home-bar { display:none; align-items:center; justify-content:space-between; gap:10px; background:#fff; border-radius:14px; padding:12px 14px; margin-bottom:14px; box-shadow:0 4px 12px rgba(0,0,0,.05); border-left:5px solid var(--success); cursor:pointer; }
+        .oa-home-bar.stopped { border-left-color:var(--danger); background:#FFF5F5; }
     </style>
 </head>
 <body>
@@ -190,6 +200,13 @@
         </div>
 
         <div class="section-wrapper">
+            <div id="homeOaControlBar" class="oa-home-bar" onclick="openOaControlTab()">
+                <div style="flex:1;min-width:0;">
+                    <div id="homeOaStatusTitle" style="font-size:14px;font-weight:900;color:var(--navy);">🎛️ 官方帳號開關載入中...</div>
+                    <div id="homeOaStatusSub" style="font-size:11px;color:var(--text-sub);margin-top:2px;">點此進入 1 總急停 ＋ 6 大功能滑動開關</div>
+                </div>
+                <span style="font-size:12px;font-weight:800;color:var(--info);white-space:nowrap;">管理開關 ›</span>
+            </div>
             <div class="section-header"><h3 class="section-title">管理決策報表</h3></div>
             <div class="card" style="border-top:4px solid var(--navy);">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
@@ -290,6 +307,7 @@
             </div>
             <div class="tabs">
                 <div class="tab active" onclick="switchAiSubTab('aiChatPane',this)">🐼 直連小胖達</div>
+                <div class="tab" id="tabAiOaControl" onclick="switchAiSubTab('aiOaControlPane',this);loadOaControlState(false);">🎛️ 官方開關</div>
                 <div class="tab" onclick="switchAiSubTab('aiDashPane',this);loadAIMonitor();">📊 監控體檢</div>
                 <div class="tab" onclick="switchAiSubTab('aiLogsPane',this);loadAIMonitor();">💬 即時對話</div>
             </div>
@@ -327,6 +345,44 @@
                     <button class="btn-primary" style="background:#5F6368;padding:12px 13px;" title="上傳照片/影片/文件" onclick="$('aiFileInput').click()">📎</button>
                     <input type="text" id="aiCmdInput" class="form-control" placeholder="輸入指令或上傳照片/檔案（如：幫我做成產品DM）" onkeydown="if(event.key==='Enter')sendAiCommand()">
                     <button class="btn-primary" id="btnSendAi" onclick="sendAiCommand()">送出</button>
+                </div>
+            </div>
+
+            <!-- 子頁 1.5：官方帳號 1 總急停 ＋ 6 大功能實體滑動開關 -->
+            <div id="aiOaControlPane" class="ai-subpane" style="display:none;">
+                <div id="oaControlLockedTip" class="card" style="display:none;text-align:center;color:var(--text-sub);font-size:13px;">
+                    🔒 官方帳號實體開關僅限總經理／副總授權身分操作。
+                </div>
+                <div id="oaControlBody">
+                    <div id="oaMasterCard" class="oa-master-card running">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                            <div style="flex:1;">
+                                <div style="font-size:12px;opacity:.9;font-weight:700;">禾禾園官方帳號（@890wgfir）總電源</div>
+                                <div id="oaMasterTitle" style="font-size:20px;font-weight:900;margin:4px 0;">🟢 正常運作中</div>
+                                <div id="oaMasterMeta" style="font-size:11px;opacity:.9;">載入狀態中...</div>
+                            </div>
+                            <label class="switch oa-switch-lg" title="總開關">
+                                <input type="checkbox" id="oaMasterSwitch" checked onchange="toggleOaMasterFromApp(this.checked)">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                        <div style="display:flex;gap:8px;margin-top:12px;">
+                            <button type="button" id="btnOaEmergencyStop" onclick="toggleOaMasterFromApp(false)" style="flex:1;padding:10px;border:none;border-radius:10px;background:rgba(255,255,255,.22);color:#fff;font-size:13px;font-weight:900;cursor:pointer;">🛑 一鍵緊急急停</button>
+                            <button type="button" id="btnOaResumeAll" onclick="toggleOaMasterFromApp(true)" style="flex:1;padding:10px;border:none;border-radius:10px;background:rgba(255,255,255,.22);color:#fff;font-size:13px;font-weight:900;cursor:pointer;">▶️ 恢復正常運作</button>
+                        </div>
+                    </div>
+
+                    <div class="card" style="padding:14px 16px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                            <h4 style="margin:0;color:var(--navy);font-size:15px;">🎚️ 6 大功能獨立滑動開關</h4>
+                            <span style="font-size:11px;color:var(--text-sub);" id="oaActiveCountBadge">- / 6 開啟</span>
+                        </div>
+                        <div id="oaFeatureSwitchList" style="font-size:13px;color:var(--text-sub);">載入中...</div>
+                        <div style="display:flex;gap:8px;margin-top:14px;">
+                            <button type="button" class="btn-fill" onclick="toggleAllOaFeaturesFromApp(true)" style="padding:11px;font-size:13px;">✅ 6 大功能全開</button>
+                            <button type="button" class="btn-outline" onclick="loadOaControlState(true)" style="border-color:var(--navy);color:var(--navy);padding:11px;font-size:13px;">🔄 同步最新狀態</button>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -482,6 +538,7 @@ async function loadSecureData() {
         try { const rr = JSON.parse(repText); if (rr.status === "Success") window.teamStatsData = rr.teamStats; } catch (e) {}
         analyzeDataAndRender(); calculateRealReportData();
         maybePopupWeeklyErpAlerts();
+        if (canAccessBossConsole && bossConsoleKey) { loadOaControlState(false); }
     } catch (e) { console.error(e); Swal.fire('警告', '部分資料載入失敗，可能影響統計精準度', 'warning'); }
     finally { hideLoading(); }
 }
@@ -1430,6 +1487,198 @@ async function closeAiCaseFromApp(caseId) {
         Swal.fire('已結案', `案件 ${caseId} 已標記結案！`, 'success');
     } catch (e) { Swal.fire('錯誤', e.message, 'error'); }
     finally { hideLoading(); }
+}
+
+// ==========================================
+// 🎛️ 官方帳號（@890wgfir）1 總急停 ＋ 6 大功能實體滑動開關
+// ==========================================
+const OA_CONTROL_STATE_URL = BOT_API_BASE + "/api/oa-control/state";
+const OA_CONTROL_TOGGLE_URL = BOT_API_BASE + "/api/oa-control/toggle";
+const DEFAULT_OA_FEATURES_META = [
+    { key: 'ordering', emoji: '🛒', label: '自動收單＋確認卡片＋拋鼎新', description: '文字／照片叫貨、確認訂單卡、自動入鼎新佇列' },
+    { key: 'pricing', emoji: '💰', label: '自動查價／報價／商品推薦', description: '老客戶查專屬價、新客報市價與商品照（飯店必轉業務）' },
+    { key: 'logistics', emoji: '🚚', label: '配送進度／簽收單／今日明細', description: '車隊即時進度、簽收單原圖、今日訂單明細查詢' },
+    { key: 'amendReturn', emoji: '✏️', label: '改單與退貨異常收件', description: '已下單改單通報內勤、退貨破損安撫建檔' },
+    { key: 'faq', emoji: '💬', label: '一般客服問答（FAQ 自由對話）', description: '基本公司資訊與自由對話回覆（答非所問可單獨關此項）' },
+    { key: 'handoff', emoji: '📣', label: '轉人工通報（業務部／帳務區）', description: 'AI 無法回答自動轉業務部 LINE 群、帳務轉帳務區 LINE 群' }
+];
+let oaControlStateCache = null;
+let oaFeaturesMetaCache = DEFAULT_OA_FEATURES_META;
+
+function openOaControlTab() {
+    const aiNav = document.querySelectorAll('.nav-item')[4];
+    if (aiNav) switchNav('viewAI', aiNav);
+    const oaTab = $('tabAiOaControl');
+    if (oaTab) switchAiSubTab('aiOaControlPane', oaTab);
+    loadOaControlState(false);
+}
+
+function renderOaControlUi(state, featuresMeta) {
+    if (!state) return;
+    oaControlStateCache = state;
+    if (Array.isArray(featuresMeta) && featuresMeta.length) oaFeaturesMetaCache = featuresMeta;
+    const feats = state.features || {};
+    const onCount = oaFeaturesMetaCache.filter(m => feats[m.key] !== false).length;
+
+    // 1. 首頁快速狀態列
+    const homeBar = $('homeOaControlBar');
+    if (homeBar && canAccessBossConsole && bossConsoleKey) {
+        homeBar.style.display = 'flex';
+        homeBar.className = 'oa-home-bar' + (state.masterEnabled ? '' : ' stopped');
+        $('homeOaStatusTitle').textContent = state.masterEnabled
+            ? `🟢 官方帳號運作中（${onCount}/${oaFeaturesMetaCache.length} 功能開啟）`
+            : '🛑 官方帳號【緊急急停中】（全體已靜音）';
+        $('homeOaStatusSub').textContent = `最後更新：${state.updatedAt || '-'}（${state.updatedBy || '-'}）`;
+    }
+
+    // 2. AI 戰情中心實體開關卡片
+    const locked = $('oaControlLockedTip');
+    const body = $('oaControlBody');
+    if (!canAccessBossConsole || !bossConsoleKey) {
+        if (locked) locked.style.display = 'block';
+        if (body) body.style.display = 'none';
+        return;
+    }
+    if (locked) locked.style.display = 'none';
+    if (body) body.style.display = 'block';
+
+    const card = $('oaMasterCard');
+    if (card) card.className = 'oa-master-card ' + (state.masterEnabled ? 'running' : 'stopped');
+    if ($('oaMasterTitle')) $('oaMasterTitle').textContent = state.masterEnabled ? '🟢 正常運作中（全面開放）' : '🔴 緊急急停中（已靜音）';
+    if ($('oaMasterMeta')) $('oaMasterMeta').textContent = `更新：${state.updatedAt || '-'}｜操作者：${state.updatedBy || '-'}`;
+    if ($('oaMasterSwitch')) $('oaMasterSwitch').checked = Boolean(state.masterEnabled);
+    if ($('oaActiveCountBadge')) $('oaActiveCountBadge').textContent = `${onCount} / ${oaFeaturesMetaCache.length} 開啟`;
+
+    const listEl = $('oaFeatureSwitchList');
+    if (listEl) {
+        listEl.innerHTML = oaFeaturesMetaCache.map(m => {
+            const on = feats[m.key] !== false;
+            const eff = Boolean(state.masterEnabled) && on;
+            const statusTxt = on ? (state.masterEnabled ? '🟢 開啟中' : '🟡 已開（受總急停暫停）') : '🔴 已暫停';
+            return `
+                <div class="oa-feat-row">
+                    <div style="flex:1;min-width:0;">
+                        <div style="font-size:14px;font-weight:800;color:${eff ? 'var(--navy)' : 'var(--text-sub)'};">${escHtml(m.emoji)} ${escHtml(m.label)}</div>
+                        <div style="font-size:11px;color:var(--text-light);margin-top:2px;">${escHtml(m.description || '')}</div>
+                        <div style="font-size:11px;font-weight:700;margin-top:3px;color:${eff ? 'var(--success)' : (on ? '#B06000' : 'var(--danger)')};">${statusTxt}</div>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" ${on ? 'checked' : ''} onchange="toggleOaFeatureFromApp('${escHtml(m.key)}', this.checked, this)">
+                        <span class="slider"></span>
+                    </label>
+                </div>`;
+        }).join('');
+    }
+}
+
+async function loadOaControlState(showToast = false) {
+    if (!canAccessBossConsole || !bossConsoleKey) {
+        renderOaControlUi(oaControlStateCache || { masterEnabled: true, features: {} });
+        return;
+    }
+    try {
+        const res = await fetchWithRetry(`${OA_CONTROL_STATE_URL}?t=${Date.now()}`, {
+            headers: { 'x-boss-key': bossConsoleKey }
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '讀取開關狀態失敗');
+        renderOaControlUi(data.state, data.featuresMeta);
+        if (showToast) {
+            Swal.fire({ toast: true, position: 'top', icon: 'success', title: '官方帳號開關狀態已同步', showConfirmButton: false, timer: 1600 });
+        }
+    } catch (e) {
+        if (showToast) Swal.fire('同步失敗', e.message || '無法連線雲端中樞', 'error');
+    }
+}
+
+async function toggleOaMasterFromApp(enabled) {
+    if (!canAccessBossConsole || !bossConsoleKey) {
+        return Swal.fire('權限限制', '僅限總經理／副總身分操作官方帳號開關', 'warning');
+    }
+    if (!enabled) {
+        const confirm = await Swal.fire({
+            title: '🛑 確定啟動緊急急停？',
+            text: '啟動後禾禾園官方帳號（@890wgfir）將立刻對全體外部客戶靜音，改由業務與內勤人工接手！',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#D93025',
+            confirmButtonText: '確認立刻急停',
+            cancelButtonText: '取消'
+        });
+        if (!confirm.isConfirmed) {
+            if (oaControlStateCache && $('oaMasterSwitch')) $('oaMasterSwitch').checked = Boolean(oaControlStateCache.masterEnabled);
+            return;
+        }
+    }
+    showLoading(enabled ? '正在恢復官方帳號運作...' : '正在啟動緊急急停...');
+    try {
+        const res = await fetchWithRetry(OA_CONTROL_TOGGLE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-boss-key': bossConsoleKey },
+            body: JSON.stringify({ action: 'master', enabled: Boolean(enabled), by: `${currentRole || '高階主管'}(PWA戰情室)` })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '切換失敗');
+        renderOaControlUi(data.state, data.featuresMeta);
+        Swal.fire({
+            toast: true, position: 'top', icon: enabled ? 'success' : 'warning',
+            title: enabled ? '▶️ 官方帳號已恢復正常運作' : '🛑 已啟動緊急急停（全體靜音）',
+            showConfirmButton: false, timer: 2200
+        });
+    } catch (e) {
+        if (oaControlStateCache) renderOaControlUi(oaControlStateCache);
+        Swal.fire('操作失敗', e.message || '無法切換總開關', 'error');
+    } finally {
+        hideLoading();
+    }
+}
+
+async function toggleOaFeatureFromApp(key, enabled, checkboxEl) {
+    if (!canAccessBossConsole || !bossConsoleKey) {
+        if (checkboxEl) checkboxEl.checked = !enabled;
+        return Swal.fire('權限限制', '僅限總經理／副總身分操作官方帳號開關', 'warning');
+    }
+    try {
+        const res = await fetchWithRetry(OA_CONTROL_TOGGLE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-boss-key': bossConsoleKey },
+            body: JSON.stringify({ action: 'feature', key, enabled: Boolean(enabled), by: `${currentRole || '高階主管'}(PWA戰情室)` })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '切換失敗');
+        renderOaControlUi(data.state, data.featuresMeta);
+        Swal.fire({
+            toast: true, position: 'top', icon: enabled ? 'success' : 'info',
+            title: enabled ? '🟢 已開啟此功能' : '🔴 已暫停此功能',
+            showConfirmButton: false, timer: 1500
+        });
+    } catch (e) {
+        if (checkboxEl) checkboxEl.checked = !enabled;
+        if (oaControlStateCache) renderOaControlUi(oaControlStateCache);
+        Swal.fire('切換失敗', e.message || '無法更新功能開關', 'error');
+    }
+}
+
+async function toggleAllOaFeaturesFromApp(enabled) {
+    if (!canAccessBossConsole || !bossConsoleKey) {
+        return Swal.fire('權限限制', '僅限總經理／副總身分操作官方帳號開關', 'warning');
+    }
+    showLoading('正在更新 6 大功能開關...');
+    try {
+        const res = await fetchWithRetry(OA_CONTROL_TOGGLE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-boss-key': bossConsoleKey },
+            body: JSON.stringify({ action: 'all', enabled: Boolean(enabled), by: `${currentRole || '高階主管'}(PWA戰情室)` })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '切換失敗');
+        renderOaControlUi(data.state, data.featuresMeta);
+        Swal.fire({ toast: true, position: 'top', icon: 'success', title: '✅ 6 大功能已全部開啟', showConfirmButton: false, timer: 1800 });
+    } catch (e) {
+        Swal.fire('操作失敗', e.message || '無法全部開啟', 'error');
+    } finally {
+        hideLoading();
+    }
 }
 </script>
 </body>
