@@ -187,6 +187,19 @@
         .os-item-card.notified { border-left:4px solid var(--success); }
         .os-order-card { background:#fff; border:1px solid #E2E8F0; border-radius:12px; padding:12px; margin-bottom:10px; box-shadow:0 2px 8px rgba(0,0,0,.03); }
         .os-order-card.has-shortage { border-left:4px solid var(--danger); }
+        .ps-hero { border-radius:16px; padding:16px; color:#fff; background:linear-gradient(135deg,#1E3A8A 0%,#0F766E 100%); margin-bottom:14px; box-shadow:0 8px 20px rgba(30,58,138,.22); }
+        .ps-call-box { background:#F8FAFC; border:1px solid #E2E8F0; border-radius:14px; padding:12px; max-height:280px; overflow-y:auto; margin-bottom:10px; display:flex; flex-direction:column; gap:8px; }
+        .ps-bubble { max-width:86%; padding:9px 12px; border-radius:14px; font-size:13px; line-height:1.5; word-break:break-word; }
+        .ps-bubble.sec { align-self:flex-start; background:#FFFFFF; border:1px solid #DBEAFE; color:#0F172A; border-bottom-left-radius:4px; }
+        .ps-bubble.caller { align-self:flex-end; background:#0F766E; color:#FFFFFF; border-bottom-right-radius:4px; }
+        .ps-mic-btn { width:100%; border:none; border-radius:14px; padding:13px 16px; font-size:15px; font-weight:900; color:#fff; background:linear-gradient(135deg,#0D9488 0%,#0F766E 100%); cursor:pointer; box-shadow:0 6px 14px rgba(15,118,110,.25); transition:all .2s; }
+        .ps-mic-btn.recording { background:linear-gradient(135deg,#DC2626 0%,#B91C1C 100%); box-shadow:0 6px 18px rgba(220,38,38,.38); animation:psPulse 1.2s infinite; }
+        .ps-mic-btn:disabled { opacity:.6; cursor:not-allowed; }
+        @keyframes psPulse { 0%,100%{transform:scale(1);} 50%{transform:scale(1.015);} }
+        .ps-log-card { background:#fff; border:1px solid #E2E8F0; border-radius:12px; padding:12px; margin-bottom:10px; }
+        .ps-log-card.URGENT { border-left:4px solid var(--danger); background:#FFF9F9; }
+        .ps-log-card.NORMAL { border-left:4px solid var(--warning); }
+        .ps-log-card.SPAM { border-left:4px solid #94A3B8; background:#F8FAFC; }
     </style>
 </head>
 <body>
@@ -338,6 +351,7 @@
             </div>
             <div class="tabs">
                 <div class="tab active" onclick="switchAiSubTab('aiChatPane',this)">🐼 直連小胖達</div>
+                <div class="tab" id="tabAiPhone" onclick="switchAiSubTab('aiPhonePane',this);loadPhoneSecretaryLogs(false);">🎙️ AI電話秘書</div>
                 <div class="tab" id="tabAiOrdersShortage" onclick="switchAiSubTab('aiOrdersShortagePane',this);loadOrdersShortagePanel(false);">📦 訂單與缺貨</div>
                 <div class="tab" id="tabAiOaControl" onclick="switchAiSubTab('aiOaControlPane',this);loadOaControlState(false);">🎛️ 官方開關</div>
                 <div class="tab" id="tabAiQuota" onclick="switchAiSubTab('aiQuotaPane',this);loadQuotaDashboard(false);">📶 流量額度</div>
@@ -379,6 +393,103 @@
                     <button class="btn-primary" style="background:#5F6368;padding:12px 13px;" title="上傳照片/影片/文件" onclick="$('aiFileInput').click()">📎</button>
                     <input type="text" id="aiCmdInput" class="form-control" placeholder="輸入指令或上傳照片/檔案（如：幫我做成產品DM）" onkeydown="if(event.key==='Enter')sendAiCommand()">
                     <button class="btn-primary" id="btnSendAi" onclick="sendAiCommand()">送出</button>
+                </div>
+            </div>
+
+            <!-- 子頁 1.1：蔡副總個人 AI 電話秘書（免費試講測試室） -->
+            <div id="aiPhonePane" class="ai-subpane" style="display:none;">
+                <div id="psLockedTip" class="card" style="display:none;text-align:center;color:var(--text-sub);font-size:13px;">
+                    🔒 個人 AI 電話秘書測試室僅限總經理／副總授權身分使用。
+                </div>
+                <div id="psBody">
+                    <div class="ps-hero">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                            <div>
+                                <div style="font-size:11px;opacity:.9;font-weight:700;">FREE TRIAL STUDIO｜0 元真實體驗</div>
+                                <div style="font-size:18px;font-weight:900;margin-top:2px;">🎙️ 蔡副總個人 AI 電話秘書</div>
+                            </div>
+                            <span id="psStatusBadge" style="background:rgba(255,255,255,.22);padding:4px 10px;border-radius:999px;font-size:11px;font-weight:900;white-space:nowrap;">⚪ 待機中</span>
+                        </div>
+                        <div style="font-size:12px;opacity:.92;margin-top:8px;line-height:1.5;">
+                            模擬您開會／開車漏接電話：自動反查鼎新 7,547 家客戶電話簿 → AI 真人語音應答＋過濾推銷 → 掛斷 3 秒直推您 Telegram 附一鍵交辦按鈕！
+                        </div>
+                    </div>
+
+                    <!-- 情境設定與啟動區 -->
+                    <div class="card" id="psSetupCard" style="padding:14px;">
+                        <div style="font-size:13px;font-weight:900;color:var(--navy);margin-bottom:8px;">1️⃣ 快速選擇測試情境（您來假扮來電者）</div>
+                        <div class="os-pill-row">
+                            <button type="button" class="os-pill" onclick="applyPhonePreset('','開會中',true)">🏨 模擬老客戶（查鼎新）</button>
+                            <button type="button" class="os-pill" onclick="applyPhonePreset('0988-000-123','開會中',false)">🚫 模擬貸款推銷</button>
+                            <button type="button" class="os-pill" onclick="applyPhonePreset('','開車中',true)">🚨 模擬緊急客訴</button>
+                            <button type="button" class="os-pill" onclick="applyPhonePreset('0912-345-678','暫時不方便接聽',false)">🎭 模擬新客／親友</button>
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+                            <div>
+                                <label style="display:block;font-size:11px;font-weight:800;color:var(--text-sub);margin-bottom:4px;">模擬來電號碼（查鼎新電話簿）</label>
+                                <input type="text" id="psCallerPhone" class="form-control" style="margin:0;padding:9px 10px;font-size:13px;" value="" oninput="psUseSampleErp=false;" placeholder="留空即隨機帶入鼎新老客測試">
+                            </div>
+                            <div>
+                                <label style="display:block;font-size:11px;font-weight:800;color:var(--text-sub);margin-bottom:4px;">您目前的忙碌狀態</label>
+                                <select id="psBusyReason" class="form-control" style="margin:0;padding:9px 10px;font-size:13px;font-weight:700;">
+                                    <option value="開會中">開會中</option>
+                                    <option value="開車中">開車中</option>
+                                    <option value="暫時不方便接聽">暫時不方便接聽</option>
+                                </select>
+                            </div>
+                        </div>
+                        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:800;color:var(--navy);margin-bottom:12px;cursor:pointer;">
+                            <input type="checkbox" id="psTtsEnabled" checked style="width:17px;height:17px;">
+                            🔊 自動唸出 AI 秘書的語音回覆（開啟手機音量即可聽見）
+                        </label>
+                        <button type="button" id="btnPsStartCall" class="btn-primary" style="background:linear-gradient(135deg,#059669 0%,#047857 100%);padding:13px;font-size:15px;" onclick="startPhoneSecretaryDemo()">📞 接通模擬來電（開始試講）</button>
+                    </div>
+
+                    <!-- 通話進行中介面 -->
+                    <div class="card" id="psActiveCard" style="display:none;padding:14px;border-top:4px solid #059669;">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                            <div>
+                                <div style="font-size:14px;font-weight:900;color:var(--navy);" id="psActiveTitle">📞 通話中...</div>
+                                <div style="font-size:11.5px;color:var(--text-sub);margin-top:2px;" id="psActiveErpHint">查詢鼎新客戶電話簿中...</div>
+                            </div>
+                            <button type="button" id="btnPsHangup" onclick="hangupPhoneSecretaryDemo(false)" style="border:none;border-radius:10px;padding:7px 12px;background:#DC2626;color:#fff;font-size:12px;font-weight:900;cursor:pointer;">🔴 掛斷並推播 Telegram</button>
+                        </div>
+
+                        <div id="psChatBox" class="ps-call-box"></div>
+
+                        <button type="button" id="psMicBtn" class="ps-mic-btn" onclick="togglePhoneSecretaryMic()">🎙️ 點一下開始說話（再點一下送出語音）</button>
+                        <div id="psMicHint" style="font-size:11px;color:var(--text-light);text-align:center;margin:6px 0 8px;">支援 iPhone / Android 麥克風直講；若不便講話也可用下方文字或一鍵範例測試</div>
+
+                        <div class="os-pill-row" style="margin-bottom:8px;">
+                            <button type="button" class="os-pill" onclick="sendPhoneQuickText('您好，我是銀行信貸專員，請問蔡先生最近有資金週轉需求嗎？')">💬 試講：貸款推銷</button>
+                            <button type="button" class="os-pill" onclick="sendPhoneQuickText('您好我是廚房主廚，今天中午急用的干貝怎麼還沒送到？麻煩蔡副總回我電話！')">💬 試講：緊急漏送</button>
+                            <button type="button" class="os-pill" onclick="sendPhoneQuickText('我找蔡副總問明天叫貨的紅棗跟香菇，沒關係他開完會再回我 0912-345-678 就可以，謝謝！')">💬 試講：留言回電</button>
+                        </div>
+
+                        <div class="ai-input-row">
+                            <input type="text" id="psTextInput" class="form-control" placeholder="或直接打字扮演來電者說話..." onkeydown="if(event.key==='Enter')sendPhoneTextTurn()">
+                            <button type="button" class="btn-primary" id="btnPsSendText" onclick="sendPhoneTextTurn()">送出</button>
+                        </div>
+                    </div>
+
+                    <!-- 近期通話紀錄 -->
+                    <div class="card" style="padding:14px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                            <h4 style="margin:0;color:var(--navy);font-size:15px;">📋 近期 AI 電話秘書來電紀錄</h4>
+                            <button type="button" class="btn-outline" onclick="loadPhoneSecretaryLogs(true)" style="padding:4px 9px;font-size:12px;border-color:var(--primary);color:var(--primary);">🔄 刷新</button>
+                        </div>
+                        <div id="psLogsBox" style="font-size:13px;color:var(--text-sub);">載入通話紀錄中...</div>
+                    </div>
+
+                    <!-- 未來升級正式門號轉接攻略卡（不含個人門號與資費細節） -->
+                    <div class="card" style="padding:14px;background:#F0FDF4;border:1px solid #BBF7D0;">
+                        <div style="font-size:13.5px;font-weight:900;color:#166534;margin-bottom:6px;">📱 未來升級正式接聽｜手機有條件轉接省錢攻略</div>
+                        <div style="font-size:12px;color:#14532D;line-height:1.6;">
+                            • 凡電信月租內含大量網外／市話免費分鐘數之門號，試講滿意後申請一組 <b>台灣 070 網路門號</b>，有條件轉接可優先抵扣免費額度，大幅降低轉接費！<br>
+                            • 未來手機撥號指令：<br>
+                              <code>**61*070號碼#</code>（響幾聲未接轉 AI）｜<code>**67*070號碼#</code>（忙線拒接轉 AI）｜<code>##002#</code>（一鍵恢復原狀）
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -2507,6 +2618,381 @@ async function openRemoteAmendOrderModal(docId) {
         });
     } catch (e) {
         Swal.fire({ icon: 'error', title: '改單失敗', text: e.message || '無法完成遠端改單' });
+    }
+}
+
+// ==========================================
+// 🎙️ 蔡副總個人 AI 電話秘書（免費試講測試室）
+// ==========================================
+const PS_API_BASE = BOT_API_BASE + '/api/boss-console/phone-secretary';
+let psActiveCall = null;
+let psMediaRecorder = null;
+let psMediaStream = null;
+let psAudioChunks = [];
+let psRecordTimer = null;
+let psRecordSeconds = 0;
+let psBusySending = false;
+let psUseSampleErp = true;
+
+function applyPhonePreset(phone, busyReason, useSampleErp) {
+    const pEl = $('psCallerPhone');
+    const bEl = $('psBusyReason');
+    psUseSampleErp = Boolean(useSampleErp);
+    if (pEl) pEl.value = phone || '';
+    if (bEl) bEl.value = busyReason;
+    const label = psUseSampleErp ? '鼎新老客戶自動抽樣' : (phone || '未顯示號碼');
+    Swal.fire({ toast: true, position: 'top', icon: 'info', title: `已帶入情境：${label}（${busyReason}），請點「接通模擬來電」`, showConfirmButton: false, timer: 1600 });
+}
+
+function speakPhoneSecretaryText(text) {
+    const enabled = $('psTtsEnabled') && $('psTtsEnabled').checked;
+    if (!enabled || !text || typeof window.speechSynthesis === 'undefined') return;
+    try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(String(text));
+        u.lang = 'zh-TW';
+        u.rate = 1.04;
+        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        const twVoice = voices.find((v) => /zh[-_]?TW/i.test(v.lang)) || voices.find((v) => /zh/i.test(v.lang));
+        if (twVoice) u.voice = twVoice;
+        window.speechSynthesis.speak(u);
+    } catch (_) {}
+}
+
+function updatePsStatusBadge(mode) {
+    const el = $('psStatusBadge');
+    if (!el) return;
+    if (mode === 'ACTIVE') {
+        el.innerText = '🟢 通話中';
+        el.style.background = 'rgba(16,185,129,.35)';
+    } else if (mode === 'THINKING') {
+        el.innerText = '🧠 AI 秘書思考中...';
+        el.style.background = 'rgba(245,158,11,.38)';
+    } else {
+        el.innerText = '⚪ 待機中';
+        el.style.background = 'rgba(255,255,255,.22)';
+    }
+}
+
+function renderActivePhoneCall() {
+    const activeCard = $('psActiveCard');
+    const setupCard = $('psSetupCard');
+    if (!psActiveCall) {
+        if (activeCard) activeCard.style.display = 'none';
+        if (setupCard) setupCard.style.display = 'block';
+        updatePsStatusBadge('IDLE');
+        return;
+    }
+    if (activeCard) activeCard.style.display = 'block';
+    if (setupCard) setupCard.style.display = 'none';
+    updatePsStatusBadge(psBusySending ? 'THINKING' : 'ACTIVE');
+
+    const titleEl = $('psActiveTitle');
+    const erpEl = $('psActiveErpHint');
+    if (titleEl) {
+        titleEl.innerText = `📞 來電：${psActiveCall.callerPhone}（${psActiveCall.busyReason}）`;
+    }
+    if (erpEl) {
+        if (psActiveCall.matchedCustomer) {
+            const mc = psActiveCall.matchedCustomer;
+            erpEl.innerText = `🏪 鼎新電話簿已辨識老客戶：${mc.cleanName}（${mc.code}｜業務：${mc.salesRep}）`;
+            erpEl.style.color = '#0F766E';
+            erpEl.style.fontWeight = '800';
+        } else {
+            erpEl.innerText = '🏪 鼎新電話簿比對：未建檔號碼（新客／親友／推銷）';
+            erpEl.style.color = 'var(--text-sub)';
+            erpEl.style.fontWeight = '600';
+        }
+    }
+
+    const box = $('psChatBox');
+    if (box) {
+        const turns = Array.isArray(psActiveCall.turns) ? psActiveCall.turns : [];
+        box.innerHTML = turns.map((t) => {
+            const isSec = t.role === 'secretary';
+            return `<div class="ps-bubble ${isSec ? 'sec' : 'caller'}">
+                <div style="font-size:10px;opacity:.75;font-weight:800;margin-bottom:2px;">${isSec ? '👩‍💼 AI 電話秘書' : '🗣️ 來電者（您）'}</div>
+                <div>${escOsHtml(t.text)}</div>
+            </div>`;
+        }).join('');
+        box.scrollTop = box.scrollHeight;
+    }
+}
+
+async function startPhoneSecretaryDemo() {
+    if (!canAccessBossConsole || !bossConsoleKey) {
+        Swal.fire({ icon: 'warning', title: '尚未授權', text: '僅限總經理／副總授權身分使用 AI 電話秘書測試室。' });
+        return;
+    }
+    const btn = $('btnPsStartCall');
+    if (btn) { btn.disabled = true; btn.innerText = '📞 正在撥通 AI 電話秘書...'; }
+    // 在點擊事件內先預熱 iOS 語音引擎
+    try {
+        if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
+    } catch (_) {}
+
+    try {
+        const callerPhone = ($('psCallerPhone') ? $('psCallerPhone').value : '').trim();
+        const busyReason = ($('psBusyReason') ? $('psBusyReason').value : '開會中').trim();
+        const useSampleErp = !callerPhone && psUseSampleErp;
+        const res = await fetchWithRetry(`${PS_API_BASE}/start`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-boss-key': bossConsoleKey },
+            body: JSON.stringify({ callerPhone, busyReason, useSampleErp })
+        });
+        const data = await res.json();
+        if (!data.ok || !data.record) throw new Error(data.error || '無法啟動模擬來電');
+        psActiveCall = data.record;
+        renderActivePhoneCall();
+        const opening = (psActiveCall.turns && psActiveCall.turns[0] && psActiveCall.turns[0].text) || '';
+        if (opening) speakPhoneSecretaryText(opening);
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: '無法接通', text: e.message || '連線失敗，請稍後再試' });
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = '📞 接通模擬來電（開始試講）'; }
+    }
+}
+
+function stopPsMicResources() {
+    if (psRecordTimer) { clearInterval(psRecordTimer); psRecordTimer = null; }
+    if (psMediaStream) {
+        try { psMediaStream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+        psMediaStream = null;
+    }
+    psMediaRecorder = null;
+    const micBtn = $('psMicBtn');
+    if (micBtn) {
+        micBtn.classList.remove('recording');
+        micBtn.innerText = '🎙️ 點一下開始說話（再點一下送出語音）';
+        micBtn.disabled = psBusySending;
+    }
+}
+
+async function togglePhoneSecretaryMic() {
+    if (!psActiveCall || psBusySending) return;
+    if (psMediaRecorder && psMediaRecorder.state === 'recording') {
+        try { psMediaRecorder.stop(); } catch (_) { stopPsMicResources(); }
+        return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof window.MediaRecorder === 'undefined') {
+        Swal.fire({ icon: 'info', title: '此瀏覽器不支援直接錄音', text: '您可以直接點下方快速試講按鈕或輸入文字體驗完整 AI 應答與 Telegram 推播！' });
+        return;
+    }
+    try {
+        if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
+        psMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mimeCandidates = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+        const chosenMime = mimeCandidates.find((m) => {
+            try { return MediaRecorder.isTypeSupported(m); } catch (_) { return false; }
+        }) || '';
+        psAudioChunks = [];
+        psMediaRecorder = chosenMime
+            ? new MediaRecorder(psMediaStream, { mimeType: chosenMime })
+            : new MediaRecorder(psMediaStream);
+        const finalMime = (psMediaRecorder.mimeType || chosenMime || 'audio/webm').split(';')[0];
+
+        psMediaRecorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) psAudioChunks.push(ev.data);
+        };
+        psMediaRecorder.onstop = async () => {
+            const chunks = psAudioChunks.slice();
+            psAudioChunks = [];
+            stopPsMicResources();
+            const blob = new Blob(chunks, { type: finalMime });
+            if (blob.size < 200) {
+                Swal.fire({ toast: true, position: 'top', icon: 'warning', title: '錄音時間太短，請再試一次', showConfirmButton: false, timer: 1600 });
+                return;
+            }
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                const dataUrl = String(reader.result || '');
+                const b64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+                if (b64) submitPhoneTurn({ audioBase64: b64, audioMimeType: finalMime });
+            };
+            reader.readAsDataURL(blob);
+        };
+
+        psMediaRecorder.start();
+        psRecordSeconds = 0;
+        const micBtn = $('psMicBtn');
+        if (micBtn) {
+            micBtn.classList.add('recording');
+            micBtn.innerText = '⏹️ 錄音中 00:00（說完點此送出）';
+        }
+        psRecordTimer = setInterval(() => {
+            psRecordSeconds++;
+            const sec = String(psRecordSeconds).padStart(2, '0');
+            if ($('psMicBtn')) $('psMicBtn').innerText = `⏹️ 錄音中 00:${sec}（說完點此送出）`;
+            if (psRecordSeconds >= 30 && psMediaRecorder && psMediaRecorder.state === 'recording') {
+                psMediaRecorder.stop();
+            }
+        }, 1000);
+    } catch (e) {
+        stopPsMicResources();
+        Swal.fire({ icon: 'warning', title: '無法開啟麥克風', text: '請在 Safari／瀏覽器允許麥克風權限，或直接用下方文字／範例鈕試講。' });
+    }
+}
+
+function sendPhoneQuickText(text) {
+    if (!psActiveCall || psBusySending) return;
+    submitPhoneTurn({ callerText: text });
+}
+
+function sendPhoneTextTurn() {
+    if (!psActiveCall || psBusySending) return;
+    const inp = $('psTextInput');
+    const txt = inp ? inp.value.trim() : '';
+    if (!txt) return;
+    if (inp) inp.value = '';
+    submitPhoneTurn({ callerText: txt });
+}
+
+async function submitPhoneTurn(payload) {
+    if (!psActiveCall || psBusySending) return;
+    psBusySending = true;
+    updatePsStatusBadge('THINKING');
+    if ($('psMicBtn')) { $('psMicBtn').disabled = true; $('psMicBtn').innerText = '🧠 AI 秘書正在聽辨並回覆中...'; }
+    if ($('btnPsSendText')) $('btnPsSendText').disabled = true;
+
+    try {
+        const res = await fetchWithRetry(`${PS_API_BASE}/turn`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-boss-key': bossConsoleKey },
+            body: JSON.stringify({ callId: psActiveCall.callId, ...payload })
+        });
+        const data = await res.json();
+        if (!data.ok || !data.record) throw new Error(data.error || '回覆失敗');
+        psActiveCall = data.record;
+        psBusySending = false;
+        renderActivePhoneCall();
+        if (data.replyText) speakPhoneSecretaryText(data.replyText);
+
+        if (data.shouldHangup) {
+            const isSpam = psActiveCall.urgency === 'SPAM';
+            Swal.fire({
+                toast: true,
+                position: 'top',
+                icon: isSpam ? 'info' : 'success',
+                title: isSpam ? '🚫 AI 秘書已識破推銷電話，自動禮貌掛斷並推播摘要...' : '✅ 對話已完整紀錄，正自動掛斷並推播 Telegram...',
+                showConfirmButton: false,
+                timer: 2600
+            });
+            setTimeout(() => {
+                if (psActiveCall && psActiveCall.status === 'ACTIVE') {
+                    hangupPhoneSecretaryDemo(true);
+                }
+            }, 2400);
+        }
+    } catch (e) {
+        psBusySending = false;
+        renderActivePhoneCall();
+        Swal.fire({ icon: 'error', title: '語音應答失敗', text: e.message || '請稍後再試' });
+    } finally {
+        psBusySending = false;
+        if ($('psMicBtn')) { $('psMicBtn').disabled = false; $('psMicBtn').innerText = '🎙️ 點一下開始說話（再點一下送出語音）'; }
+        if ($('btnPsSendText')) $('btnPsSendText').disabled = false;
+    }
+}
+
+async function hangupPhoneSecretaryDemo(autoTriggered) {
+    if (!psActiveCall) return;
+    if (psMediaRecorder && psMediaRecorder.state === 'recording') {
+        try { psMediaRecorder.stop(); } catch (_) {}
+    }
+    stopPsMicResources();
+    const callId = psActiveCall.callId;
+    const btn = $('btnPsHangup');
+    if (btn) { btn.disabled = true; btn.innerText = '⏳ 整理摘要並推播中...'; }
+
+    try {
+        const res = await fetchWithRetry(`${PS_API_BASE}/hangup`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-boss-key': bossConsoleKey },
+            body: JSON.stringify({ callId, sendTelegram: true })
+        });
+        const data = await res.json();
+        if (!data.ok || !data.record) throw new Error(data.error || '掛斷處理失敗');
+        const rec = data.record;
+        psActiveCall = null;
+        renderActivePhoneCall();
+        await loadPhoneSecretaryLogs(false);
+        const badgeText = rec.urgency === 'URGENT' ? '🔴 緊急急件' : (rec.urgency === 'SPAM' ? '⚪ 推銷已過濾' : '🟡 一般來電留言');
+        Swal.fire({
+            icon: 'success',
+            title: `${badgeText}｜已掛斷並推播 Telegram`,
+            text: `${rec.summary || '已完成通話記錄'}\n\n💡 建議：${rec.suggestedAction || ''}\n${data.telegramSent ? '📲 已立即推播至您的小胖達 Telegram 私訊（附一鍵交辦按鈕）！' : ''}`
+        });
+    } catch (e) {
+        if (!autoTriggered) {
+            Swal.fire({ icon: 'error', title: '掛斷整理失敗', text: e.message || '請再點一次掛斷' });
+        }
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = '🔴 掛斷並推播 Telegram'; }
+    }
+}
+
+async function loadPhoneSecretaryLogs(showToast) {
+    const locked = $('psLockedTip');
+    const body = $('psBody');
+    if (!canAccessBossConsole || !bossConsoleKey) {
+        if (locked) locked.style.display = 'block';
+        if (body) body.style.display = 'none';
+        return;
+    }
+    if (locked) locked.style.display = 'none';
+    if (body) body.style.display = 'block';
+
+    const box = $('psLogsBox');
+    try {
+        const res = await fetchWithRetry(`${PS_API_BASE}/logs?limit=20&t=${Date.now()}`, {
+            headers: { 'x-boss-key': bossConsoleKey }
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '載入失敗');
+        const logs = Array.isArray(data.logs) ? data.logs : [];
+        if (box) {
+            if (!logs.length) {
+                box.innerHTML = '<div style="text-align:center;padding:18px;color:var(--text-light);">尚無測試來電紀錄，點上方「📞 接通模擬來電」馬上免費體驗！</div>';
+            } else {
+                box.innerHTML = logs.map((r) => {
+                    const urgBadge = r.urgency === 'URGENT'
+                        ? '<span class="os-badge unnotified">🔴 急件</span>'
+                        : r.urgency === 'SPAM'
+                        ? '<span class="os-badge" style="background:#E2E8F0;color:#475569;">⚪ 推銷過濾</span>'
+                        : '<span class="os-badge pending">🟡 需回電／留言</span>';
+                    const followMap = {
+                        FORWARDED_SALES: '<span class="os-badge done">📤 已轉業務群</span>',
+                        FORWARDED_ORDER: '<span class="os-badge done">📦 已轉內勤查單</span>',
+                        DONE: '<span class="os-badge notified">✅ 已結案</span>',
+                        NEW: ''
+                    };
+                    const followBadge = followMap[r.followStatus] || '';
+                    const who = [r.callerCompany || (r.matchedCustomer && r.matchedCustomer.cleanName), r.callerName].filter(Boolean).join(' ') || r.callerPhone;
+                    const turnsHtml = (r.turns || []).map((t) =>
+                        `<div style="font-size:11.5px;margin-top:3px;color:${t.role === 'secretary' ? '#1E3A8A' : '#334155'};"><b>${t.role === 'secretary' ? '秘書' : '來電'}：</b>${escOsHtml(t.text)}</div>`
+                    ).join('');
+                    return `<div class="ps-log-card ${escOsHtml(r.urgency || 'NORMAL')}">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;">
+                            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">${urgBadge}${followBadge}<span style="font-size:11px;color:var(--text-light);">${escOsHtml(String(r.startedAt || '').slice(5, 16))}</span></div>
+                            <span style="font-size:11px;color:var(--text-light);">${r.telegramNotified ? '📲 已推TG' : ''}</span>
+                        </div>
+                        <div style="font-weight:900;color:var(--navy);font-size:14px;">${escOsHtml(who)} <span style="font-size:11.5px;color:var(--text-sub);font-weight:600;">${escOsHtml(r.callerPhone || '')}</span></div>
+                        ${r.matchedCustomer ? `<div style="font-size:11px;color:#0F766E;font-weight:700;margin-top:2px;">🏪 鼎新老客：${escOsHtml(r.matchedCustomer.cleanName)}（${escOsHtml(r.matchedCustomer.code)}｜業務：${escOsHtml(r.matchedCustomer.salesRep)}）</div>` : ''}
+                        <div style="font-size:12.5px;color:#1E293B;margin-top:5px;line-height:1.5;">${escOsHtml(r.summary || '（通話中或尚無摘要）')}</div>
+                        ${r.suggestedAction ? `<div style="font-size:11.5px;color:#B45309;font-weight:700;margin-top:4px;">💡 建議：${escOsHtml(r.suggestedAction)}</div>` : ''}
+                        <details style="margin-top:6px;">
+                            <summary style="font-size:11.5px;color:var(--info);font-weight:800;cursor:pointer;">查看完整逐字稿（${(r.turns || []).length} 句）</summary>
+                            <div style="background:#F8FAFC;border-radius:8px;padding:7px 9px;margin-top:5px;">${turnsHtml}</div>
+                        </details>
+                    </div>`;
+                }).join('');
+            }
+        }
+        if (showToast) {
+            Swal.fire({ toast: true, position: 'top', icon: 'success', title: `📋 已同步 ${logs.length} 筆來電秘書紀錄`, showConfirmButton: false, timer: 1400 });
+        }
+    } catch (e) {
+        if (box) box.innerHTML = `<div style="text-align:center;padding:16px;color:var(--danger);">無法載入紀錄：${escOsHtml(e.message || '')}</div>`;
     }
 }
 </script>
