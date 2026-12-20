@@ -173,6 +173,20 @@
         .quota-bar-fill.red { background:#F87171; }
         .quota-dept-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid #F1F5F9; font-size:13px; }
         .quota-dept-row:last-child { border-bottom:none; }
+        .os-pill-row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+        .os-pill { border:1px solid #CBD5E1; background:#fff; color:var(--navy); border-radius:999px; padding:5px 11px; font-size:12px; font-weight:800; cursor:pointer; }
+        .os-pill.active { background:var(--navy); color:#fff; border-color:var(--navy); }
+        .os-pill.danger.active { background:var(--danger); border-color:var(--danger); }
+        .os-badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:800; line-height:1.4; }
+        .os-badge.notified { background:#E6F4EA; color:#137333; }
+        .os-badge.unnotified { background:#FCE8E6; color:#C5221F; }
+        .os-badge.pending { background:#FEF7E0; color:#B06000; }
+        .os-badge.done { background:#E8F0FE; color:#1967D2; }
+        .os-item-card { background:#F8FAFC; border:1px solid #E2E8F0; border-radius:12px; padding:11px 12px; margin-bottom:9px; }
+        .os-item-card.unnotified { border-left:4px solid var(--danger); background:#FFF9F9; }
+        .os-item-card.notified { border-left:4px solid var(--success); }
+        .os-order-card { background:#fff; border:1px solid #E2E8F0; border-radius:12px; padding:12px; margin-bottom:10px; box-shadow:0 2px 8px rgba(0,0,0,.03); }
+        .os-order-card.has-shortage { border-left:4px solid var(--danger); }
     </style>
 </head>
 <body>
@@ -324,6 +338,7 @@
             </div>
             <div class="tabs">
                 <div class="tab active" onclick="switchAiSubTab('aiChatPane',this)">🐼 直連小胖達</div>
+                <div class="tab" id="tabAiOrdersShortage" onclick="switchAiSubTab('aiOrdersShortagePane',this);loadOrdersShortagePanel(false);">📦 訂單與缺貨</div>
                 <div class="tab" id="tabAiOaControl" onclick="switchAiSubTab('aiOaControlPane',this);loadOaControlState(false);">🎛️ 官方開關</div>
                 <div class="tab" id="tabAiQuota" onclick="switchAiSubTab('aiQuotaPane',this);loadQuotaDashboard(false);">📶 流量額度</div>
                 <div class="tab" onclick="switchAiSubTab('aiDashPane',this);loadAIMonitor();">📊 監控體檢</div>
@@ -364,6 +379,65 @@
                     <button class="btn-primary" style="background:#5F6368;padding:12px 13px;" title="上傳照片/影片/文件" onclick="$('aiFileInput').click()">📎</button>
                     <input type="text" id="aiCmdInput" class="form-control" placeholder="輸入指令或上傳照片/檔案（如：幫我做成產品DM）" onkeydown="if(event.key==='Enter')sendAiCommand()">
                     <button class="btn-primary" id="btnSendAi" onclick="sendAiCommand()">送出</button>
+                </div>
+            </div>
+
+            <!-- 子頁 1.2：今日已生成訂單 ＋ 即時缺貨總表（採購叫貨＋業助通知追蹤＋免開官網遠端改單） -->
+            <div id="aiOrdersShortagePane" class="ai-subpane" style="display:none;">
+                <div id="osLockedTip" class="card" style="display:none;text-align:center;color:var(--text-sub);font-size:13px;">
+                    🔒 今日訂單與缺貨總表僅限總經理／副總授權身分檢視與操作。
+                </div>
+                <div id="osDashboardBody">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:6px;flex-wrap:wrap;">
+                        <span id="osLastUpdated" style="font-size:11px;color:var(--text-sub);font-weight:700;">即時同步中...</span>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                            <button type="button" id="btnOsRangeToday" class="os-pill active" onclick="setOsShortageRange('today')">今日</button>
+                            <button type="button" id="btnOsRangeRecent" class="os-pill" onclick="setOsShortageRange('recent')">近3日</button>
+                            <button type="button" class="btn-outline" onclick="downloadShortageCsvFromApp()" style="padding:4px 9px;font-size:12px;border-color:#137333;color:#137333;">📥 匯出缺貨CSV</button>
+                            <button type="button" class="btn-outline" onclick="loadOrdersShortagePanel(true)" style="padding:4px 9px;font-size:12px;border-color:var(--primary);color:var(--primary);">🔄 刷新</button>
+                        </div>
+                    </div>
+
+                    <div class="grid-6" style="margin-bottom:14px;">
+                        <div class="stat-box info"><div class="stat-label">今日訂單</div><div class="stat-num" id="osKTodayOrders">-</div></div>
+                        <div class="stat-box warning"><div class="stat-label">待轉鼎新</div><div class="stat-num" id="osKPendingErp">-</div></div>
+                        <div class="stat-box"><div class="stat-label">已入鼎新</div><div class="stat-num" id="osKDoneErp">-</div></div>
+                        <div class="stat-box danger"><div class="stat-label">缺貨筆數</div><div class="stat-num" id="osKShortTotal">-</div></div>
+                        <div class="stat-box"><div class="stat-label">✅已通知客</div><div class="stat-num" id="osKNotified" style="color:var(--success);">-</div></div>
+                        <div class="stat-box danger"><div class="stat-label">🔴未通知客</div><div class="stat-num" id="osKUnnotified">-</div></div>
+                    </div>
+
+                    <!-- 區塊 A：即時缺貨總表 -->
+                    <div class="card" style="border-top:4px solid var(--danger);padding:14px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                            <h4 style="margin:0;color:var(--navy);font-size:15px;">🚨 即時缺貨總表（採購備貨／業助補貨追蹤）</h4>
+                            <button type="button" class="btn-outline" onclick="copyShortageListText()" style="padding:4px 9px;font-size:11px;border-color:var(--navy);color:var(--navy);">📋 複製缺貨清單</button>
+                        </div>
+                        <div class="os-pill-row">
+                            <button type="button" id="btnOsViewCust" class="os-pill active" onclick="setOsShortageView('customers')">👥 依客戶明細（業助追蹤）</button>
+                            <button type="button" id="btnOsViewSku" class="os-pill" onclick="setOsShortageView('sku')">🛒 依品項彙總（採購叫貨）</button>
+                        </div>
+                        <div id="osNotifyFilterRow" class="os-pill-row">
+                            <button type="button" id="btnOsFilterAll" class="os-pill active" onclick="setOsNotifyFilter('all')">全部</button>
+                            <button type="button" id="btnOsFilterUnnotified" class="os-pill danger" onclick="setOsNotifyFilter('unnotified')">🔴 僅看未通知客戶</button>
+                            <button type="button" id="btnOsFilterNotified" class="os-pill" onclick="setOsNotifyFilter('notified')">✅ 僅看系統已通知</button>
+                        </div>
+                        <div id="osShortageListBox" style="font-size:13px;color:var(--text-sub);">載入缺貨總表中...</div>
+                    </div>
+
+                    <!-- 區塊 B：今日／近期已生成訂單總表 -->
+                    <div class="card" style="border-top:4px solid var(--navy);padding:14px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                            <h4 style="margin:0;color:var(--navy);font-size:15px;">📦 已生成正式訂單（支援免開官網遠端改單）</h4>
+                            <span id="osOrderCountHint" style="font-size:11px;color:var(--text-sub);font-weight:700;">-</span>
+                        </div>
+                        <div class="os-pill-row">
+                            <button type="button" id="btnOsOrdAll" class="os-pill active" onclick="setOsOrderFilter('all')">全部訂單</button>
+                            <button type="button" id="btnOsOrdPending" class="os-pill" onclick="setOsOrderFilter('pending')">⏳ 待轉鼎新</button>
+                            <button type="button" id="btnOsOrdShortage" class="os-pill danger" onclick="setOsOrderFilter('shortage')">⚠️ 含缺貨訂單</button>
+                        </div>
+                        <div id="osOrderListBox" style="font-size:13px;color:var(--text-sub);">載入已生成訂單中...</div>
+                    </div>
                 </div>
             </div>
 
@@ -2049,6 +2123,390 @@ async function openQuotaBudgetModal() {
         Swal.fire({ toast: true, position: 'top', icon: 'success', title: '✅ Google AI 預算與上限已更新', showConfirmButton: false, timer: 1800 });
     } catch (e) {
         Swal.fire('更新失敗', e.message || '無法更新設定', 'error');
+    }
+}
+
+// === 📦 今日訂單 ＆ 即時缺貨總表（採購叫貨＋業助追蹤＋免開官網遠端改單） ===
+const OS_SUMMARY_URL = BOT_API_BASE + "/api/boss-console/orders-shortages";
+const OS_CSV_URL = BOT_API_BASE + "/api/boss-console/shortages/csv";
+let osCache = null;
+let osShortageRange = 'today';
+let osShortageView = 'customers';
+let osNotifyFilter = 'all';
+let osOrderFilter = 'all';
+
+function escOsHtml(v) {
+    return String(v === null || v === undefined ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function setOsShortageRange(range) {
+    osShortageRange = range === 'recent' ? 'recent' : 'today';
+    const bT = $('btnOsRangeToday'), bR = $('btnOsRangeRecent');
+    if (bT) bT.classList.toggle('active', osShortageRange === 'today');
+    if (bR) bR.classList.toggle('active', osShortageRange === 'recent');
+    loadOrdersShortagePanel(false);
+}
+
+function setOsShortageView(view) {
+    osShortageView = view === 'sku' ? 'sku' : 'customers';
+    const bC = $('btnOsViewCust'), bS = $('btnOsViewSku'), fRow = $('osNotifyFilterRow');
+    if (bC) bC.classList.toggle('active', osShortageView === 'customers');
+    if (bS) bS.classList.toggle('active', osShortageView === 'sku');
+    if (fRow) fRow.style.display = osShortageView === 'customers' ? 'flex' : 'none';
+    renderOrdersShortageUi();
+}
+
+function setOsNotifyFilter(filter) {
+    osNotifyFilter = filter;
+    const m = { all: 'btnOsFilterAll', unnotified: 'btnOsFilterUnnotified', notified: 'btnOsFilterNotified' };
+    Object.keys(m).forEach((k) => { const el = $(m[k]); if (el) el.classList.toggle('active', k === filter); });
+    renderOrdersShortageUi();
+}
+
+function setOsOrderFilter(filter) {
+    osOrderFilter = filter;
+    const m = { all: 'btnOsOrdAll', pending: 'btnOsOrdPending', shortage: 'btnOsOrdShortage' };
+    Object.keys(m).forEach((k) => { const el = $(m[k]); if (el) el.classList.toggle('active', k === filter); });
+    renderOrdersShortageUi();
+}
+
+async function loadOrdersShortagePanel(showToast = false) {
+    const locked = $('osLockedTip'), body = $('osDashboardBody');
+    if (!canAccessBossConsole || !bossConsoleKey) {
+        if (locked) locked.style.display = 'block';
+        if (body) body.style.display = 'none';
+        return;
+    }
+    if (locked) locked.style.display = 'none';
+    if (body) body.style.display = 'block';
+    try {
+        const days = osShortageRange === 'recent' ? 3 : 2;
+        const res = await fetchWithRetry(`${OS_SUMMARY_URL}?days=${days}&shortageRange=${encodeURIComponent(osShortageRange)}&t=${Date.now()}`, {
+            headers: { 'x-boss-key': bossConsoleKey }
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '讀取訂單與缺貨表失敗');
+        osCache = data;
+        renderOrdersShortageUi();
+        if (showToast) Swal.fire({ toast: true, position: 'top', icon: 'success', title: '✅ 訂單與缺貨總表已刷新', showConfirmButton: false, timer: 1300 });
+    } catch (e) {
+        if ($('osLastUpdated')) $('osLastUpdated').innerText = '⚠️ 載入失敗：' + (e.message || '請稍後再試');
+    }
+}
+
+function renderOrdersShortageUi() {
+    if (!osCache) return;
+    const ordData = osCache.orders || { stats: {}, orders: [] };
+    const shData = osCache.shortages || { stats: {}, bySku: [], entries: [] };
+    const os = ordData.stats || {};
+    const ss = shData.stats || {};
+
+    if ($('osLastUpdated')) $('osLastUpdated').innerText = `更新：${shData.updatedAt || ordData.updatedAt || ''}（${shData.dateYmd || ''}）`;
+    if ($('osKTodayOrders')) $('osKTodayOrders').innerText = Number(os.todayTotal || 0);
+    if ($('osKPendingErp')) $('osKPendingErp').innerText = Number(os.pendingErpCount || 0);
+    if ($('osKDoneErp')) $('osKDoneErp').innerText = Number(os.completedErpCount || 0);
+    if ($('osKShortTotal')) $('osKShortTotal').innerText = Number(ss.totalItems || 0);
+    if ($('osKNotified')) $('osKNotified').innerText = Number(ss.systemNotifiedCount || 0);
+    if ($('osKUnnotified')) $('osKUnnotified').innerText = Number(ss.unnotifiedCount || 0);
+
+    // 渲染缺貨總表
+    const shBox = $('osShortageListBox');
+    if (shBox) {
+        if (osShortageView === 'sku') {
+            const bySku = Array.isArray(shData.bySku) ? shData.bySku : [];
+            if (!bySku.length) {
+                shBox.innerHTML = '<div style="text-align:center;padding:16px;color:var(--success);font-weight:800;">🎉 目前無缺貨品項，所有訂單庫存皆充足！</div>';
+            } else {
+                shBox.innerHTML = bySku.map((g) => {
+                    const custLines = (g.customers || []).map((c) => {
+                        const sysBadge = c.systemNotified
+                            ? '<span class="os-badge notified">✅已通知</span>'
+                            : '<span class="os-badge unnotified">🔴未通知</span>';
+                        const eta = c.restockEta ? `（補貨:${escOsHtml(c.restockEta)}）` : '';
+                        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0;border-top:1px dashed #E2E8F0;font-size:12px;">
+                            <span>${escOsHtml(c.customerName)} <span style="color:var(--text-light);">(${escOsHtml(c.salesRep || '公司')})</span>${eta}</span>
+                            <span style="white-space:nowrap;">缺 <b>${Number(c.shortageQty)}${escOsHtml(g.unit)}</b> ${sysBadge}</span>
+                        </div>`;
+                    }).join('');
+                    return `<div class="os-item-card ${g.unnotifiedCount > 0 ? 'unnotified' : 'notified'}">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                            <div style="font-weight:900;color:var(--navy);font-size:13.5px;">${g.sku ? `[${escOsHtml(g.sku)}] ` : ''}${escOsHtml(g.itemName)}</div>
+                            <span class="os-badge unnotified" style="white-space:nowrap;">總缺 ${Number(g.totalShortage)}${escOsHtml(g.unit)}</span>
+                        </div>
+                        <div style="font-size:11.5px;color:var(--text-sub);margin:4px 0 6px;">
+                            總叫貨 ${Number(g.totalRequested)}${escOsHtml(g.unit)} ｜ 現庫 ${Number(g.availableStock)}${escOsHtml(g.unit)} ｜ 影響 ${Number(g.customerCount)} 家（✅已通知 ${Number(g.systemNotifiedCount)}｜🔴未通知 ${Number(g.unnotifiedCount)}）
+                        </div>
+                        ${custLines}
+                    </div>`;
+                }).join('');
+            }
+        } else {
+            let rows = Array.isArray(shData.entries) ? shData.entries : [];
+            if (osNotifyFilter === 'unnotified') rows = rows.filter((r) => !r.systemNotified);
+            else if (osNotifyFilter === 'notified') rows = rows.filter((r) => Boolean(r.systemNotified));
+            if (!rows.length) {
+                shBox.innerHTML = `<div style="text-align:center;padding:16px;color:var(--success);font-weight:800;">${osNotifyFilter === 'unnotified' ? '✅ 太棒了！目前沒有未通知的缺貨客戶！' : '🎉 目前無符合條件的缺貨明細。'}</div>`;
+            } else {
+                shBox.innerHTML = rows.map((e) => {
+                    const sysBadge = e.systemNotified
+                        ? `<span class="os-badge notified">✅ 系統已通知${e.systemNotifiedAt ? ' ' + escOsHtml(String(e.systemNotifiedAt).slice(11, 16)) : ''}</span>`
+                        : '<span class="os-badge unnotified">🔴 系統尚未通知客戶</span>';
+                    const followBadge = e.staffFollowUpStatus === 'RESOLVED'
+                        ? '<span class="os-badge done">✅ 已補齊結案</span>'
+                        : e.staffFollowUpStatus === 'NOTIFIED_RESTOCK'
+                        ? `<span class="os-badge done">📞 業助已通知補貨${e.restockEta ? '（' + escOsHtml(e.restockEta) + '）' : ''}</span>`
+                        : '<span class="os-badge pending">⏳ 待業助聯絡補貨日</span>';
+                    return `<div class="os-item-card ${e.systemNotified ? 'notified' : 'unnotified'}">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;">
+                            <div style="display:flex;gap:5px;flex-wrap:wrap;">${sysBadge}${followBadge}</div>
+                            <button type="button" class="btn-outline" data-sh-id="${escOsHtml(e.id)}" onclick="openShortageFollowUpModal(this.dataset.shId)" style="padding:3px 8px;font-size:11px;border-color:var(--navy);color:var(--navy);">📞 追蹤／填補貨日</button>
+                        </div>
+                        <div style="font-weight:900;color:var(--navy);font-size:13.5px;">${escOsHtml(e.customerName)}${e.customerCode ? ` <span style="font-size:11px;color:var(--text-light);">(${escOsHtml(e.customerCode)})</span>` : ''}</div>
+                        <div style="font-size:12.5px;color:#1E293B;margin-top:3px;font-weight:700;">
+                            ${e.sku ? `[${escOsHtml(e.sku)}] ` : ''}${escOsHtml(e.itemName)}
+                        </div>
+                        <div style="font-size:12px;color:var(--danger);font-weight:800;margin-top:3px;">
+                            叫貨 ${Number(e.requestedQty)}${escOsHtml(e.unit)} ｜ 現庫 ${Number(e.availableStock)}${escOsHtml(e.unit)} ｜ 👉 短少 ${Number(e.shortageQty)}${escOsHtml(e.unit)}
+                        </div>
+                        <div style="font-size:11px;color:var(--text-light);margin-top:4px;">
+                            業務：${escOsHtml(e.salesRep || '公司')} ｜ 交期：${escOsHtml(e.deliveryDate || '未指定')} ｜ 來源：${escOsHtml(e.source || '')}${e.note ? ' ｜ 備註：' + escOsHtml(e.note) : ''}
+                        </div>
+                    </div>`;
+                }).join('');
+            }
+        }
+    }
+
+    // 渲染已生成訂單列表
+    const ordBox = $('osOrderListBox');
+    const ordHint = $('osOrderCountHint');
+    if (ordBox) {
+        let orders = Array.isArray(ordData.orders) ? ordData.orders : [];
+        if (osOrderFilter === 'pending') orders = orders.filter((o) => o.status === 'APPROVED' || o.status === 'PROCESSING' || o.status === 'PENDING_REVIEW');
+        else if (osOrderFilter === 'shortage') orders = orders.filter((o) => Boolean(o.hasShortage));
+        if (ordHint) ordHint.innerText = `顯示 ${orders.length} 筆`;
+        if (!orders.length) {
+            ordBox.innerHTML = '<div style="text-align:center;padding:16px;color:var(--text-light);">目前無符合條件的已生成訂單</div>';
+        } else {
+            ordBox.innerHTML = orders.map((o) => {
+                const stMap = {
+                    APPROVED: '<span class="os-badge pending">⏳ 待轉鼎新</span>',
+                    PROCESSING: '<span class="os-badge pending">⚙️ 轉單中</span>',
+                    PENDING_REVIEW: '<span class="os-badge pending">🔍 待審核</span>',
+                    COMPLETED: `<span class="os-badge notified">✅ 已入鼎新${o.erpDocNo ? ' ' + escOsHtml(o.erpDocNo) : ''}</span>`,
+                    MANUAL_HANDLED: '<span class="os-badge done">✋ 已人工打單</span>',
+                    EXPIRED_MANUAL: '<span class="os-badge done">📦 歷史單</span>',
+                    FAILED: '<span class="os-badge unnotified">❌ 拋轉異常</span>'
+                };
+                const stBadge = stMap[o.status] || `<span class="os-badge">${escOsHtml(o.status)}</span>`;
+                const shBadge = o.hasShortage ? '<span class="os-badge unnotified">⚠️ 含缺貨</span>' : '';
+                const linesHtml = (o.items || []).slice(0, 8).map((it, i) =>
+                    `<div style="display:flex;justify-content:space-between;gap:6px;padding:2px 0;font-size:12px;color:#334155;">
+                        <span>${i + 1}. ${it.sku ? `<span style="color:var(--text-light);">[${escOsHtml(it.sku)}]</span> ` : ''}${escOsHtml(it.itemName)}${it.shortageQty > 0 ? ' <b style="color:var(--danger);">(缺)</b>' : ''}</span>
+                        <span style="white-space:nowrap;font-weight:800;">× ${Number(it.qty)} ${escOsHtml(it.unit)}</span>
+                    </div>`
+                ).join('');
+                const moreCount = (o.items || []).length > 8 ? `<div style="font-size:11px;color:var(--text-light);margin-top:2px;">…共 ${o.items.length} 項（點「✏️ 遠端改單」看全部）</div>` : '';
+                return `<div class="os-order-card ${o.hasShortage ? 'has-shortage' : ''}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;">
+                        <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                            <b style="font-size:12px;color:var(--navy);">${escOsHtml(o.docId)}</b>
+                            ${stBadge}${shBadge}
+                        </div>
+                        <button type="button" class="btn-outline" data-doc-id="${escOsHtml(o.docId)}" onclick="openRemoteAmendOrderModal(this.dataset.docId)" style="padding:3px 9px;font-size:11px;border-color:var(--primary);color:var(--primary);">✏️ 遠端改單</button>
+                    </div>
+                    <div style="font-weight:900;color:var(--navy);font-size:14px;">${escOsHtml(o.customerName)}${o.customerCode ? ` <span style="font-size:11px;color:var(--text-light);">(${escOsHtml(o.customerCode)})</span>` : ''}</div>
+                    <div style="font-size:11px;color:var(--text-sub);margin:2px 0 6px;">
+                        交期：<b>${escOsHtml(o.deliveryDate || '-')}</b> ｜ 業務：${escOsHtml(o.salesRep || '公司')} ｜ 建立：${escOsHtml(String(o.createdAt || '').slice(5, 16))}
+                    </div>
+                    <div style="background:#F8FAFC;border-radius:8px;padding:7px 9px;">${linesHtml}${moreCount}</div>
+                </div>`;
+            }).join('');
+        }
+    }
+}
+
+async function downloadShortageCsvFromApp() {
+    if (!canAccessBossConsole || !bossConsoleKey) return;
+    try {
+        const res = await fetchWithRetry(`${OS_CSV_URL}?range=${encodeURIComponent(osShortageRange)}&t=${Date.now()}`, {
+            headers: { 'x-boss-key': bossConsoleKey }
+        });
+        if (!res.ok) throw new Error('伺服器回應異常 (' + res.status + ')');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const today = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `禾禾園缺貨總表_${today}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        Swal.fire({ toast: true, position: 'top', icon: 'success', title: '📥 缺貨表 CSV 已下載（Excel 可直接開啟）', showConfirmButton: false, timer: 1800 });
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: '下載失敗', text: e.message || '無法下載缺貨表 CSV' });
+    }
+}
+
+function copyShortageListText() {
+    const entries = (osCache && osCache.shortages && osCache.shortages.entries) || [];
+    if (!entries.length) {
+        Swal.fire({ toast: true, position: 'top', icon: 'info', title: '目前沒有缺貨項目可複製', showConfirmButton: false, timer: 1500 });
+        return;
+    }
+    const bySku = (osCache.shortages && osCache.shortages.bySku) || [];
+    const lines = [`🚨 【禾禾園缺貨總表｜${osCache.shortages.dateYmd}】`];
+    lines.push('\n🛒 【採購叫貨彙總】');
+    bySku.forEach((g, i) => {
+        lines.push(`${i + 1}. ${g.sku ? '[' + g.sku + '] ' : ''}${g.itemName}｜總缺 ${g.totalShortage}${g.unit}（現庫 ${g.availableStock}）`);
+    });
+    lines.push('\n📞 【客戶通知明細】');
+    entries.forEach((e, i) => {
+        const tag = e.systemNotified ? '✅系統已通知' : '🔴尚未通知客戶';
+        const eta = e.restockEta ? `｜補貨:${e.restockEta}` : '';
+        lines.push(`${i + 1}. [${tag}] ${e.customerName}(${e.salesRep || '公司'}) → ${e.itemName} 缺${e.shortageQty}${e.unit}${eta}`);
+    });
+    navigator.clipboard.writeText(lines.join('\n')).then(() => {
+        Swal.fire({ toast: true, position: 'top', icon: 'success', title: '📋 已複製採購＋業助缺貨總表', showConfirmButton: false, timer: 1600 });
+    }).catch(() => {
+        Swal.fire({ title: '缺貨總表文案（請手動複製）', input: 'textarea', inputValue: lines.join('\n') });
+    });
+}
+
+async function openShortageFollowUpModal(shId) {
+    const entries = (osCache && osCache.shortages && osCache.shortages.entries) || [];
+    const entry = entries.find((x) => x.id === shId);
+    if (!entry) return;
+    const { value: formValues } = await Swal.fire({
+        title: '📞 缺貨追蹤與補貨日登記',
+        html: `
+            <div style="text-align:left;font-size:12.5px;">
+                <div style="background:#F8FAFC;padding:8px 10px;border-radius:8px;margin-bottom:10px;">
+                    <b>${escOsHtml(entry.customerName)}</b><br>
+                    ${escOsHtml(entry.itemName)}（缺 <b style="color:#C5221F;">${Number(entry.shortageQty)}${escOsHtml(entry.unit)}</b>）
+                </div>
+                <label style="font-weight:800;display:block;margin-bottom:3px;">業助補貨通知進度</label>
+                <select id="swalShStatus" class="swal2-input" style="margin:0 0 10px;width:100%;height:38px;">
+                    <option value="PENDING" ${entry.staffFollowUpStatus === 'PENDING' ? 'selected' : ''}>⏳ 待業助聯絡客戶</option>
+                    <option value="NOTIFIED_RESTOCK" ${entry.staffFollowUpStatus === 'NOTIFIED_RESTOCK' ? 'selected' : ''}>📞 業助已通知客戶補貨日</option>
+                    <option value="RESOLVED" ${entry.staffFollowUpStatus === 'RESOLVED' ? 'selected' : ''}>✅ 已補齊結案</option>
+                </select>
+                <label style="font-weight:800;display:block;margin-bottom:3px;">預計補貨日期（例：12/23 補貨）</label>
+                <input id="swalShEta" type="text" class="swal2-input" style="margin:0 0 10px;width:100%;height:38px;" value="${escOsHtml(entry.restockEta || '')}" placeholder="例：12/23 到貨補送">
+                <label style="font-weight:800;display:block;margin-bottom:3px;">備註（採購進度／替代品）</label>
+                <input id="swalShNote" type="text" class="swal2-input" style="margin:0 0 10px;width:100%;height:38px;" value="${escOsHtml(entry.note || '')}" placeholder="選填">
+                <label style="display:flex;align-items:center;gap:8px;font-weight:800;cursor:pointer;">
+                    <input id="swalShSysNotified" type="checkbox" ${entry.systemNotified ? 'checked' : ''} style="width:18px;height:18px;">
+                    標記「已通知過此客戶」（LINE／電話皆可）
+                </label>
+            </div>`,
+        showCancelButton: true,
+        confirmButtonText: '儲存更新',
+        cancelButtonText: '取消',
+        preConfirm: () => ({
+            staffFollowUpStatus: document.getElementById('swalShStatus').value,
+            restockEta: document.getElementById('swalShEta').value.trim(),
+            note: document.getElementById('swalShNote').value.trim(),
+            systemNotified: document.getElementById('swalShSysNotified').checked,
+            staffNotifiedBy: currentRole || '高階主管'
+        })
+    });
+    if (!formValues) return;
+    try {
+        const res = await fetchWithRetry(`${BOT_API_BASE}/api/boss-console/shortages/${encodeURIComponent(shId)}/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-boss-key': bossConsoleKey },
+            body: JSON.stringify(formValues)
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '更新失敗');
+        await loadOrdersShortagePanel(false);
+        Swal.fire({ toast: true, position: 'top', icon: 'success', title: '✅ 缺貨追蹤狀態已更新', showConfirmButton: false, timer: 1600 });
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: '更新失敗', text: e.message || '無法儲存追蹤狀態' });
+    }
+}
+
+async function openRemoteAmendOrderModal(docId) {
+    const orders = (osCache && osCache.orders && osCache.orders.orders) || [];
+    const ord = orders.find((x) => x.docId === docId);
+    if (!ord) return;
+    const defaultText = (ord.items || []).map((it) => `${it.itemName} | ${it.qty} | ${it.unit}${it.note ? ' | ' + it.note : ''}`).join('\n');
+    const canPushLine = Boolean(ord.hasLineTarget);
+    const { value: formValues } = await Swal.fire({
+        title: '✏️ 遠端改單（免開 LINE 官網）',
+        width: 520,
+        html: `
+            <div style="text-align:left;font-size:12.5px;">
+                <div style="background:#EEF2FF;color:#1E3A8A;padding:8px 10px;border-radius:8px;margin-bottom:10px;font-weight:700;">
+                    單號：${escOsHtml(ord.docId)} ｜ 客戶：${escOsHtml(ord.customerName)}<br>
+                    <span style="font-size:11px;font-weight:500;">每行一項，格式：<code>品名 | 數量 | 單位 | 備註(選填)</code>；刪掉該行即刪除品項。</span>
+                </div>
+                <label style="font-weight:800;display:block;margin-bottom:3px;">預計出貨日</label>
+                <input id="swalAmendDate" type="text" class="swal2-input" style="margin:0 0 10px;width:100%;height:36px;" value="${escOsHtml(ord.deliveryDate || '')}">
+                <label style="font-weight:800;display:block;margin-bottom:3px;">修正後品項明細</label>
+                <textarea id="swalAmendItems" style="width:100%;min-height:190px;padding:8px;border:1px solid #CBD5E1;border-radius:8px;font-size:12.5px;line-height:1.5;box-sizing:border-box;">${escOsHtml(defaultText)}</textarea>
+                <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:800;cursor:${canPushLine ? 'pointer' : 'not-allowed'};opacity:${canPushLine ? '1' : '.55'};">
+                    <input id="swalAmendPush" type="checkbox" ${canPushLine ? 'checked' : 'disabled'} style="width:18px;height:18px;">
+                    ${canPushLine ? '📲 同時由官方帳號推播修正訂單至客戶 LINE 群（免開官網後台）' : '（此單無綁定 LINE 群，僅更新內部待轉鼎新與正式訂單群）'}
+                </label>
+            </div>`,
+        showCancelButton: true,
+        confirmButtonText: '確認改單並同步',
+        cancelButtonText: '取消',
+        preConfirm: () => {
+            const rawLines = document.getElementById('swalAmendItems').value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+            const items = [];
+            for (const line of rawLines) {
+                const parts = line.split('|').map((s) => s.trim());
+                const name = parts[0] || '';
+                const quantity = Number(parts[1]);
+                const unit = parts[2] || '包';
+                const note = parts[3] || '';
+                if (!name || !Number.isFinite(quantity) || quantity <= 0) {
+                    Swal.showValidationMessage(`格式錯誤：「${escOsHtml(line)}」（請用 品名 | 數量 | 單位）`);
+                    return false;
+                }
+                items.push({ name, quantity, unit, note });
+            }
+            if (!items.length) {
+                Swal.showValidationMessage('至少需保留 1 個品項');
+                return false;
+            }
+            return {
+                deliveryDate: document.getElementById('swalAmendDate').value.trim(),
+                items,
+                pushToCustomerLine: canPushLine && document.getElementById('swalAmendPush').checked,
+                amendedBy: currentRole || '高階主管App'
+            };
+        }
+    });
+    if (!formValues) return;
+    try {
+        const res = await fetchWithRetry(`${BOT_API_BASE}/api/boss-console/orders/${encodeURIComponent(docId)}/amend`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-boss-key': bossConsoleKey },
+            body: JSON.stringify(formValues)
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '遠端改單失敗');
+        await loadOrdersShortagePanel(false);
+        const oldAlert = (data.alreadyHandledOldDocs && data.alreadyHandledOldDocs.length)
+            ? `\n⚠️ 注意：舊單先前已入鼎新，已通知內勤抽換！`
+            : '';
+        Swal.fire({
+            icon: 'success',
+            title: '✅ 遠端改單完成',
+            text: `新單號：${data.newDoc.docId}\n${data.pushedToCustomer ? '📲 已由官方帳號直接推播修正單至客戶 LINE 群！' : '📦 已同步更新「禾禾園-AI正式訂單群」與待轉鼎新佇列。'}${oldAlert}`
+        });
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: '改單失敗', text: e.message || '無法完成遠端改單' });
     }
 }
 </script>
