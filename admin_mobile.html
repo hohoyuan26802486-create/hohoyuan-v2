@@ -156,6 +156,21 @@
         .oa-feat-row:last-child { border-bottom:none; }
         .oa-home-bar { display:none; align-items:center; justify-content:space-between; gap:10px; background:#fff; border-radius:14px; padding:12px 14px; margin-bottom:14px; box-shadow:0 4px 12px rgba(0,0,0,.05); border-left:5px solid var(--success); cursor:pointer; }
         .oa-home-bar.stopped { border-left-color:var(--danger); background:#FFF5F5; }
+        .quota-hero { border-radius:16px; padding:16px; margin-bottom:14px; color:#fff; box-shadow:0 8px 20px rgba(0,0,0,.12); }
+        .quota-hero.line { background:linear-gradient(135deg,#06C755 0%,#0B8043 100%); }
+        .quota-hero.gemini { background:linear-gradient(135deg,#1A73E8 0%,#174EA6 100%); }
+        .quota-grid-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+        .quota-kpi { background:rgba(255,255,255,.16); border-radius:12px; padding:10px 8px; text-align:center; }
+        .quota-kpi .qk-label { font-size:11px; opacity:.9; font-weight:700; }
+        .quota-kpi .qk-val { font-size:18px; font-weight:900; margin-top:2px; }
+        .quota-bar-track { width:100%; height:10px; background:rgba(255,255,255,.25); border-radius:999px; overflow:hidden; margin-top:10px; }
+        .quota-bar-track.light { background:#E8EEF5; }
+        .quota-bar-fill { height:100%; border-radius:999px; transition:width .4s ease; background:#A7F3D0; }
+        .quota-bar-fill.green { background:#34D399; }
+        .quota-bar-fill.yellow { background:#FBBF24; }
+        .quota-bar-fill.red { background:#F87171; }
+        .quota-dept-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid #F1F5F9; font-size:13px; }
+        .quota-dept-row:last-child { border-bottom:none; }
     </style>
 </head>
 <body>
@@ -308,6 +323,7 @@
             <div class="tabs">
                 <div class="tab active" onclick="switchAiSubTab('aiChatPane',this)">🐼 直連小胖達</div>
                 <div class="tab" id="tabAiOaControl" onclick="switchAiSubTab('aiOaControlPane',this);loadOaControlState(false);">🎛️ 官方開關</div>
+                <div class="tab" id="tabAiQuota" onclick="switchAiSubTab('aiQuotaPane',this);loadQuotaDashboard(false);">📶 流量額度</div>
                 <div class="tab" onclick="switchAiSubTab('aiDashPane',this);loadAIMonitor();">📊 監控體檢</div>
                 <div class="tab" onclick="switchAiSubTab('aiLogsPane',this);loadAIMonitor();">💬 即時對話</div>
             </div>
@@ -322,6 +338,7 @@
                     <div class="ai-chip" onclick="sendAiQuick('今日重要信件')">📧 今日重要信件</div>
                     <div class="ai-chip" onclick="sendAiQuick('查全公司未收款')">💰 查未收帳款</div>
                     <div class="ai-chip" onclick="sendAiQuick('查今日車隊派單進度')">🚚 車隊派單</div>
+                    <div class="ai-chip" onclick="sendAiQuick('查流量')">📶 LINE/AI 流量</div>
                     <div class="ai-chip" onclick="sendAiQuick('早報')">☀️ 今日早報</div>
                     <div class="ai-chip" onclick="sendAiQuick('AI體檢')">🩺 AI 自我體檢</div>
                     <div class="ai-chip" onclick="sendAiQuick('查銷售規則')">📢 查銷售規則</div>
@@ -382,6 +399,77 @@
                             <button type="button" class="btn-fill" onclick="toggleAllOaFeaturesFromApp(true)" style="padding:11px;font-size:13px;">✅ 6 大功能全開</button>
                             <button type="button" class="btn-outline" onclick="loadOaControlState(true)" style="border-color:var(--navy);color:var(--navy);padding:11px;font-size:13px;">🔄 同步最新狀態</button>
                         </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 子頁 1.8：LINE ＆ Google AI 即時流量與剩餘額度面板 -->
+            <div id="aiQuotaPane" class="ai-subpane" style="display:none;">
+                <div id="quotaLockedTip" class="card" style="display:none;text-align:center;color:var(--text-sub);font-size:13px;">
+                    🔒 LINE 與 Google AI 即時流量額度面板僅限總經理／副總授權身分檢視。
+                </div>
+                <div id="quotaDashboardBody">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+                        <span id="quotaLastUpdated" style="font-size:11px;color:var(--text-sub);font-weight:700;">即時同步中...</span>
+                        <div style="display:flex;gap:6px;">
+                            <button type="button" class="btn-outline" onclick="openQuotaBudgetModal()" style="padding:5px 10px;font-size:12px;border-color:var(--navy);color:var(--navy);">⚙️ 調預算</button>
+                            <button type="button" class="btn-outline" onclick="loadQuotaDashboard(true)" style="padding:5px 10px;font-size:12px;border-color:var(--primary);color:var(--primary);">🔄 刷新</button>
+                        </div>
+                    </div>
+
+                    <!-- LINE 官方帳號本月推播額度卡 -->
+                    <div class="quota-hero line">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <div>
+                                <div style="font-size:12px;opacity:.92;font-weight:700;">💚 LINE 官方帳號（@890wgfir）本月推播額度</div>
+                                <div id="qLineHeadline" style="font-size:21px;font-weight:900;margin-top:3px;">讀取中...</div>
+                            </div>
+                            <span id="qLineStatusBadge" style="background:rgba(255,255,255,.22);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:900;">-</span>
+                        </div>
+                        <div class="quota-bar-track"><div id="qLineBar" class="quota-bar-fill green" style="width:0%;"></div></div>
+                        <div class="quota-grid-3">
+                            <div class="quota-kpi"><div class="qk-label">本月已用</div><div class="qk-val" id="qLineUsed">-</div></div>
+                            <div class="quota-kpi"><div class="qk-label">本月剩餘</div><div class="qk-val" id="qLineRemain">-</div></div>
+                            <div class="quota-kpi"><div class="qk-label">方案上限</div><div class="qk-val" id="qLineLimit">-</div></div>
+                        </div>
+                        <div id="qLineSubMeta" style="font-size:11px;opacity:.95;margin-top:10px;line-height:1.5;">-</div>
+                    </div>
+
+                    <!-- Google AI (Gemini) 即時用量與預算卡 -->
+                    <div class="quota-hero gemini">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <div>
+                                <div id="qGemModelTitle" style="font-size:12px;opacity:.92;font-weight:700;">🧠 Google AI（Gemini）即時流量與月預算</div>
+                                <div id="qGemHeadline" style="font-size:21px;font-weight:900;margin-top:3px;">讀取中...</div>
+                            </div>
+                            <span id="qGemStatusBadge" style="background:rgba(255,255,255,.22);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:900;">-</span>
+                        </div>
+                        <div style="font-size:11px;opacity:.9;margin-top:10px;display:flex;justify-content:space-between;">
+                            <span>今日呼叫額度（RPD）</span>
+                            <span id="qGemDailyPctText">-</span>
+                        </div>
+                        <div class="quota-bar-track"><div id="qGemDailyBar" class="quota-bar-fill green" style="width:0%;"></div></div>
+                        <div style="font-size:11px;opacity:.9;margin-top:10px;display:flex;justify-content:space-between;">
+                            <span>本月預估預算（NT$）</span>
+                            <span id="qGemBudgetPctText">-</span>
+                        </div>
+                        <div class="quota-bar-track"><div id="qGemBudgetBar" class="quota-bar-fill green" style="width:0%;"></div></div>
+                        <div class="quota-grid-3">
+                            <div class="quota-kpi"><div class="qk-label">今日已用 / 剩餘</div><div class="qk-val" id="qGemCalls" style="font-size:15px;">-</div></div>
+                            <div class="quota-kpi"><div class="qk-label">本月預估花費</div><div class="qk-val" id="qGemCost" style="font-size:15px;">-</div></div>
+                            <div class="quota-kpi"><div class="qk-label">本月剩餘預算</div><div class="qk-val" id="qGemBudgetRemain" style="font-size:15px;">-</div></div>
+                        </div>
+                        <div id="qGemSubMeta" style="font-size:11px;opacity:.95;margin-top:10px;line-height:1.5;">-</div>
+                    </div>
+
+                    <!-- 8 部門 AI 用量拆解 -->
+                    <div class="card" style="padding:14px 16px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                            <h4 style="margin:0;color:var(--navy);font-size:15px;">🏢 本月各部門 Google AI 用量排行</h4>
+                            <span id="qGemTokensBadge" style="font-size:11px;color:var(--text-sub);font-weight:700;">-</span>
+                        </div>
+                        <div id="qGemDeptList" style="font-size:13px;color:var(--text-sub);">載入中...</div>
+                        <div style="font-size:11px;color:var(--text-light);margin-top:8px;">💡 說明：LINE 數據 100% 直連官方即時 API；Google AI 依每次回應之真實 usageMetadata 精算，每 30 秒自動更新。</div>
                     </div>
                 </div>
             </div>
@@ -1678,6 +1766,186 @@ async function toggleAllOaFeaturesFromApp(enabled) {
         Swal.fire('操作失敗', e.message || '無法全部開啟', 'error');
     } finally {
         hideLoading();
+    }
+}
+
+// ==========================================
+// 📶 LINE 官方帳號 ＋ Google AI 即時流量與剩餘額度面板
+// ==========================================
+const QUOTA_SUMMARY_URL = BOT_API_BASE + "/api/quota/summary";
+const QUOTA_CONFIG_URL = BOT_API_BASE + "/api/quota/config";
+let quotaCache = null;
+let quotaAutoTimer = null;
+
+function ensureQuotaAutoRefresh() {
+    if (quotaAutoTimer) return;
+    quotaAutoTimer = setInterval(() => {
+        const pane = $('aiQuotaPane');
+        const viewAi = $('viewAI');
+        if (pane && pane.style.display !== 'none' && viewAi && viewAi.classList.contains('active') && canAccessBossConsole && bossConsoleKey) {
+            loadQuotaDashboard(false);
+        }
+    }, 30000);
+}
+
+function fmtQuotaNum(n) {
+    return (Number(n) || 0).toLocaleString('zh-TW');
+}
+
+function renderQuotaDashboardUi(data) {
+    if (!data) return;
+    quotaCache = data;
+    const locked = $('quotaLockedTip');
+    const body = $('quotaDashboardBody');
+    if (!canAccessBossConsole || !bossConsoleKey) {
+        if (locked) locked.style.display = 'block';
+        if (body) body.style.display = 'none';
+        return;
+    }
+    if (locked) locked.style.display = 'none';
+    if (body) body.style.display = 'block';
+
+    if ($('quotaLastUpdated')) $('quotaLastUpdated').textContent = `最後更新：${data.updatedAt || '-'}（每30秒自動刷新）`;
+
+    const l = data.line || {};
+    const lStatusMap = { green: '🟢 充裕', yellow: '🟡 注意', red: '🔴 吃緊', unknown: '⚪ 異常' };
+    if ($('qLineStatusBadge')) $('qLineStatusBadge').textContent = lStatusMap[l.status] || '⚪';
+    if (l.ok && l.quotaType === 'limited' && l.limit !== null) {
+        if ($('qLineHeadline')) $('qLineHeadline').textContent = `剩餘 ${fmtQuotaNum(l.remaining)} 則（已用 ${l.usagePct}%）`;
+        if ($('qLineUsed')) $('qLineUsed').textContent = fmtQuotaNum(l.used);
+        if ($('qLineRemain')) $('qLineRemain').textContent = fmtQuotaNum(l.remaining);
+        if ($('qLineLimit')) $('qLineLimit').textContent = fmtQuotaNum(l.limit);
+        if ($('qLineBar')) {
+            const safeLineStatus = ['green', 'yellow', 'red'].includes(l.status) ? l.status : 'green';
+            $('qLineBar').style.width = `${Math.max(0, Math.min(100, Number(l.usagePct) || 0))}%`;
+            $('qLineBar').className = `quota-bar-fill ${safeLineStatus}`;
+        }
+        const warnText = l.projectedMonthEnd > l.limit ? '⚠️ 依目前節奏月底可能超過方案額度！' : '✅ 依目前節奏月底可安全控管在方案內';
+        if ($('qLineSubMeta')) {
+            $('qLineSubMeta').textContent = `月底預估：約 ${fmtQuotaNum(l.projectedMonthEnd)} 則（${warnText}）｜今日免費回覆 ${fmtQuotaNum(l.todayReplyFree)} 次（$0）・主動推播 ${fmtQuotaNum(l.todayPushPaid)} 次`;
+        }
+    } else if (l.ok && l.quotaType === 'none') {
+        if ($('qLineHeadline')) $('qLineHeadline').textContent = `已用 ${fmtQuotaNum(l.used)} 則（無上限）`;
+        if ($('qLineUsed')) $('qLineUsed').textContent = fmtQuotaNum(l.used);
+        if ($('qLineRemain')) $('qLineRemain').textContent = '無上限';
+        if ($('qLineLimit')) $('qLineLimit').textContent = '無上限';
+        if ($('qLineBar')) $('qLineBar').style.width = '10%';
+        if ($('qLineSubMeta')) $('qLineSubMeta').textContent = `今日免費回覆 ${fmtQuotaNum(l.todayReplyFree)} 次（$0）｜主動推播 ${fmtQuotaNum(l.todayPushPaid)} 次`;
+    } else {
+        if ($('qLineHeadline')) $('qLineHeadline').textContent = 'LINE API 暫時無法讀取';
+        if ($('qLineSubMeta')) $('qLineSubMeta').textContent = l.error || '請稍後點擊刷新重試';
+    }
+
+    const g = data.gemini || {};
+    const gStatusMap = { green: '🟢 正常', yellow: '🟡 注意', red: '🔴 警戒' };
+    if ($('qGemModelTitle')) $('qGemModelTitle').textContent = `🧠 Google AI（${g.model || 'gemini-2.5-flash'}）即時流量與月預算`;
+    if ($('qGemStatusBadge')) $('qGemStatusBadge').textContent = gStatusMap[g.status] || '🟢 正常';
+    if ($('qGemHeadline')) $('qGemHeadline').textContent = `今日剩餘 ${fmtQuotaNum(g.todayRemainingCalls)} 次｜月預算剩 NT$${fmtQuotaNum(g.monthlyRemainingTwd)}`;
+
+    const dailyPct = Math.min(100, Number(g.todayUsagePct) || 0);
+    const budgetPct = Math.min(100, Number(g.monthlyBudgetPct) || 0);
+    if ($('qGemDailyPctText')) $('qGemDailyPctText').textContent = `${fmtQuotaNum(g.todayCalls)} / ${fmtQuotaNum(g.dailyRequestLimit)} 次（${dailyPct}%）`;
+    if ($('qGemDailyBar')) {
+        $('qGemDailyBar').style.width = `${dailyPct}%`;
+        $('qGemDailyBar').className = `quota-bar-fill ${dailyPct >= 90 ? 'red' : (dailyPct >= 70 ? 'yellow' : 'green')}`;
+    }
+    if ($('qGemBudgetPctText')) $('qGemBudgetPctText').textContent = `NT$${fmtQuotaNum(g.monthEstimatedTwd)} / NT$${fmtQuotaNum(g.monthlyBudgetTwd)}（${budgetPct}%）`;
+    if ($('qGemBudgetBar')) {
+        $('qGemBudgetBar').style.width = `${budgetPct}%`;
+        $('qGemBudgetBar').className = `quota-bar-fill ${budgetPct >= 90 ? 'red' : (budgetPct >= 70 ? 'yellow' : 'green')}`;
+    }
+    if ($('qGemCalls')) $('qGemCalls').textContent = `${fmtQuotaNum(g.todayCalls)} / ${fmtQuotaNum(g.todayRemainingCalls)}`;
+    if ($('qGemCost')) $('qGemCost').textContent = `NT$${fmtQuotaNum(g.monthEstimatedTwd)}`;
+    if ($('qGemBudgetRemain')) $('qGemBudgetRemain').textContent = `NT$${fmtQuotaNum(g.monthlyRemainingTwd)}`;
+    if ($('qGemSubMeta')) {
+        $('qGemSubMeta').textContent = `近 1 分鐘 RPM：${fmtQuotaNum(g.currentRpm)}｜今日 429 限流：${fmtQuotaNum(g.todayRateLimited)} 次｜錯誤：${fmtQuotaNum(g.todayErrors)} 次｜今日 Tokens：${fmtQuotaNum(g.todayTotalTokens)}（本月累計 US$${Number(g.monthEstimatedUsd || 0).toFixed(4)}）`;
+    }
+    if ($('qGemTokensBadge')) $('qGemTokensBadge').textContent = `本月 ${fmtQuotaNum(g.monthCalls)} 次・${fmtQuotaNum(g.monthTotalTokens)} Tokens`;
+
+    const deptEl = $('qGemDeptList');
+    if (deptEl) {
+        const list = Array.isArray(g.deptBreakdown) ? g.deptBreakdown : [];
+        if (!list.length) {
+            deptEl.innerHTML = '<div style="text-align:center;padding:12px;color:var(--text-light);">本輪啟動後尚無部門呼叫紀錄（收到新訊息後即時累計）</div>';
+        } else {
+            const maxTok = Math.max(1, ...list.map(d => Number(d.totalTokens) || 0));
+            deptEl.innerHTML = list.map(d => {
+                const w = Math.max(6, Math.round(((Number(d.totalTokens) || 0) / maxTok) * 100));
+                return `
+                    <div class="quota-dept-row">
+                        <div style="flex:1;min-width:0;">
+                            <div style="display:flex;justify-content:space-between;font-weight:800;color:var(--navy);">
+                                <span>${escHtml(d.label)}</span>
+                                <span>${fmtQuotaNum(d.calls)} 次・NT$${fmtQuotaNum(d.estimatedTwd)}</span>
+                            </div>
+                            <div class="quota-bar-track light" style="height:6px;margin-top:5px;">
+                                <div class="quota-bar-fill green" style="width:${w}%;background:var(--primary);"></div>
+                            </div>
+                            <div style="font-size:11px;color:var(--text-light);margin-top:2px;">Tokens：${fmtQuotaNum(d.totalTokens)}</div>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+    }
+}
+
+async function loadQuotaDashboard(showToast = false) {
+    ensureQuotaAutoRefresh();
+    if (!canAccessBossConsole || !bossConsoleKey) {
+        renderQuotaDashboardUi({ line: {}, gemini: {} });
+        return;
+    }
+    try {
+        const res = await fetchWithRetry(`${QUOTA_SUMMARY_URL}?t=${Date.now()}`, {
+            headers: { 'x-boss-key': bossConsoleKey }
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '讀取流量額度失敗');
+        renderQuotaDashboardUi(data);
+        if (showToast) {
+            Swal.fire({ toast: true, position: 'top', icon: 'success', title: '📶 LINE 與 Google AI 流量已即時更新', showConfirmButton: false, timer: 1600 });
+        }
+    } catch (e) {
+        if (showToast) Swal.fire('讀取失敗', e.message || '無法連線雲端流量中心', 'error');
+    }
+}
+
+async function openQuotaBudgetModal() {
+    if (!canAccessBossConsole || !bossConsoleKey) {
+        return Swal.fire('權限限制', '僅限總經理／副總身分調整額度上限', 'warning');
+    }
+    const g = (quotaCache && quotaCache.gemini) || { dailyRequestLimit: 1500, monthlyBudgetTwd: 1500 };
+    const { value: formValues } = await Swal.fire({
+        title: '⚙️ 調整 Google AI 額度與預算上限',
+        html: `
+            <div style="text-align:left;font-size:13px;">
+                <label style="font-weight:800;display:block;margin-bottom:4px;">每日呼叫次數上限（RPD）</label>
+                <input id="swalDailyLimit" type="number" class="swal2-input" style="margin:0 0 12px;width:100%;" value="${Number(g.dailyRequestLimit) || 1500}" min="50" max="1000000">
+                <label style="font-weight:800;display:block;margin-bottom:4px;">每月 Google AI 預算上限（台幣 NT$）</label>
+                <input id="swalMonthlyBudget" type="number" class="swal2-input" style="margin:0;width:100%;" value="${Number(g.monthlyBudgetTwd) || 1500}" min="50" max="500000">
+            </div>`,
+        focusConfirm: false,
+        showCancelButton: true,
+        confirmButtonText: '儲存設定',
+        cancelButtonText: '取消',
+        preConfirm: () => ({
+            dailyRequestLimit: Number(document.getElementById('swalDailyLimit').value),
+            monthlyBudgetTwd: Number(document.getElementById('swalMonthlyBudget').value)
+        })
+    });
+    if (!formValues) return;
+    try {
+        const res = await fetchWithRetry(QUOTA_CONFIG_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-boss-key': bossConsoleKey },
+            body: JSON.stringify(formValues)
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || '更新失敗');
+        await loadQuotaDashboard(false);
+        Swal.fire({ toast: true, position: 'top', icon: 'success', title: '✅ Google AI 預算與上限已更新', showConfirmButton: false, timer: 1800 });
+    } catch (e) {
+        Swal.fire('更新失敗', e.message || '無法更新設定', 'error');
     }
 }
 </script>
