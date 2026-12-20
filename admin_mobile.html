@@ -159,6 +159,8 @@
         .quota-hero { border-radius:16px; padding:16px; margin-bottom:14px; color:#fff; box-shadow:0 8px 20px rgba(0,0,0,.12); }
         .quota-hero.line { background:linear-gradient(135deg,#06C755 0%,#0B8043 100%); }
         .quota-hero.gemini { background:linear-gradient(135deg,#1A73E8 0%,#174EA6 100%); }
+        .quota-hero.muse { background:linear-gradient(135deg,#7C3AED 0%,#4C1D95 100%); }
+        .quota-hero.antigravity { background:linear-gradient(135deg,#0F766E 0%,#134E4A 100%); }
         .quota-grid-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
         .quota-kpi { background:rgba(255,255,255,.16); border-radius:12px; padding:10px 8px; text-align:center; }
         .quota-kpi .qk-label { font-size:11px; opacity:.9; font-weight:700; }
@@ -460,6 +462,42 @@
                             <div class="quota-kpi"><div class="qk-label">本月剩餘預算</div><div class="qk-val" id="qGemBudgetRemain" style="font-size:15px;">-</div></div>
                         </div>
                         <div id="qGemSubMeta" style="font-size:11px;opacity:.95;margin-top:10px;line-height:1.5;">-</div>
+                    </div>
+
+                    <!-- Meta Muse AI 流量與任務額度卡 -->
+                    <div class="quota-hero muse">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <div>
+                                <div style="font-size:12px;opacity:.92;font-weight:700;">✨ Meta Muse AI 雙向橋接用量</div>
+                                <div id="qMuseHeadline" style="font-size:19px;font-weight:900;margin-top:3px;">讀取中...</div>
+                            </div>
+                            <span id="qMuseStatusBadge" style="background:rgba(255,255,255,.22);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:900;">-</span>
+                        </div>
+                        <div class="quota-bar-track"><div id="qMuseBar" class="quota-bar-fill green" style="width:0%;"></div></div>
+                        <div class="quota-grid-3">
+                            <div class="quota-kpi"><div class="qk-label">本月任務</div><div class="qk-val" id="qMuseMonth">-</div></div>
+                            <div class="quota-kpi"><div class="qk-label">本月剩餘</div><div class="qk-val" id="qMuseRemain">-</div></div>
+                            <div class="quota-kpi"><div class="qk-label">本月推播</div><div class="qk-val" id="qMuseWebhook">-</div></div>
+                        </div>
+                        <div id="qMuseSubMeta" style="font-size:11px;opacity:.95;margin-top:10px;line-height:1.5;">-</div>
+                    </div>
+
+                    <!-- Google Antigravity 流量與連線狀態卡 -->
+                    <div class="quota-hero antigravity">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <div>
+                                <div style="font-size:12px;opacity:.92;font-weight:700;">🚀 Google Antigravity 開發橋接與額度</div>
+                                <div id="qAgHeadline" style="font-size:19px;font-weight:900;margin-top:3px;">讀取中...</div>
+                            </div>
+                            <span id="qAgStatusBadge" style="background:rgba(255,255,255,.22);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:900;">-</span>
+                        </div>
+                        <div class="quota-bar-track"><div id="qAgBar" class="quota-bar-fill green" style="width:0%;"></div></div>
+                        <div class="quota-grid-3">
+                            <div class="quota-kpi"><div class="qk-label">本月 #開發</div><div class="qk-val" id="qAgMonth">-</div></div>
+                            <div class="quota-kpi"><div class="qk-label">額度剩餘</div><div class="qk-val" id="qAgRemain">-</div></div>
+                            <div class="quota-kpi"><div class="qk-label">帳號配額</div><div class="qk-val" id="qAgManualPct" style="font-size:15px;">-</div></div>
+                        </div>
+                        <div id="qAgSubMeta" style="font-size:11px;opacity:.95;margin-top:10px;line-height:1.5;">-</div>
                     </div>
 
                     <!-- 8 部門 AI 用量拆解 -->
@@ -1862,6 +1900,52 @@ function renderQuotaDashboardUi(data) {
     }
     if ($('qGemTokensBadge')) $('qGemTokensBadge').textContent = `本月 ${fmtQuotaNum(g.monthCalls)} 次・${fmtQuotaNum(g.monthTotalTokens)} Tokens`;
 
+    // Meta Muse AI 卡片
+    const m = data.muse || {};
+    const mStatusMap = { green: '🟢 正常', yellow: '🟡 注意', red: '🔴 吃緊', unknown: '⚪ 未設定' };
+    const safeMuseStatus = ['green', 'yellow', 'red'].includes(m.status) ? m.status : 'green';
+    const mPct = Math.max(0, Math.min(100, Number(m.usagePct) || 0));
+    if ($('qMuseStatusBadge')) $('qMuseStatusBadge').textContent = mStatusMap[m.status] || '⚪';
+    if ($('qMuseHeadline')) $('qMuseHeadline').textContent = m.configured ? `剩餘 ${fmtQuotaNum(m.remainingTasks)} 次（已用 ${mPct}%）` : '尚未啟用 Muse 橋接';
+    if ($('qMuseBar')) {
+        $('qMuseBar').style.width = `${mPct}%`;
+        $('qMuseBar').className = `quota-bar-fill ${safeMuseStatus}`;
+    }
+    if ($('qMuseMonth')) $('qMuseMonth').textContent = `${fmtQuotaNum(m.monthTasks)}/${fmtQuotaNum(m.monthlyLimit || 300)}`;
+    if ($('qMuseRemain')) $('qMuseRemain').textContent = fmtQuotaNum(m.remainingTasks);
+    if ($('qMuseWebhook')) $('qMuseWebhook').textContent = fmtQuotaNum(m.monthWebhooks);
+    const mq = m.queueStats || {};
+    if ($('qMuseSubMeta')) {
+        $('qMuseSubMeta').textContent = `今日任務 ${fmtQuotaNum(m.todayTasks)} 次｜進行中 ${fmtQuotaNum(mq.running)}・待領 ${fmtQuotaNum(mq.pending)}・已完成 ${fmtQuotaNum(mq.completed)}・失敗 ${fmtQuotaNum(mq.failed)}`;
+    }
+
+    // Google Antigravity 卡片
+    const ag = data.antigravity || {};
+    const safeAgStatus = ['green', 'yellow', 'red'].includes(ag.status) ? ag.status : 'green';
+    const agDisplayPct = ag.manualRemainingPct !== null && ag.manualRemainingPct !== undefined
+        ? Math.max(0, Math.min(100, 100 - Number(ag.manualRemainingPct)))
+        : Math.max(0, Math.min(100, Number(ag.taskUsagePct) || 0));
+    if ($('qAgStatusBadge')) $('qAgStatusBadge').textContent = ag.bridgeOnline ? '🟢 主機在線' : '⚪ 主機離線';
+    if ($('qAgHeadline')) {
+        $('qAgHeadline').textContent = ag.manualRemainingPct !== null && ag.manualRemainingPct !== undefined
+            ? `帳號配額剩 ${fmtQuotaNum(ag.manualRemainingPct)}%｜本月 #開發 ${fmtQuotaNum(ag.monthTasks)} 次`
+            : `本月剩餘 ${fmtQuotaNum(ag.remainingTasks)} 次（已用 ${fmtQuotaNum(ag.taskUsagePct)}%）`;
+    }
+    if ($('qAgBar')) {
+        $('qAgBar').style.width = `${agDisplayPct}%`;
+        $('qAgBar').className = `quota-bar-fill ${safeAgStatus}`;
+    }
+    if ($('qAgMonth')) $('qAgMonth').textContent = `${fmtQuotaNum(ag.monthTasks)}/${fmtQuotaNum(ag.monthlyTaskLimit || 200)}`;
+    if ($('qAgRemain')) $('qAgRemain').textContent = fmtQuotaNum(ag.remainingTasks);
+    if ($('qAgManualPct')) {
+        $('qAgManualPct').textContent = ag.manualRemainingPct !== null && ag.manualRemainingPct !== undefined ? `剩 ${fmtQuotaNum(ag.manualRemainingPct)}%` : '未手動同步';
+    }
+    const aq = ag.queueStats || {};
+    if ($('qAgSubMeta')) {
+        const syncNote = ag.manualSyncedAt ? `｜手動同步於 ${ag.manualSyncedAt}` : '（可點上方「⚙️ 調預算」填入 Antigravity 右下角剩餘 %）';
+        $('qAgSubMeta').textContent = `主機：${ag.host || '公司主機'}｜今日 ${fmtQuotaNum(ag.todayTasks)} 次（完成 ${fmtQuotaNum(aq.completed)}・排隊 ${fmtQuotaNum(aq.pending)}）${syncNote}`;
+    }
+
     const deptEl = $('qGemDeptList');
     if (deptEl) {
         const list = Array.isArray(g.deptBreakdown) ? g.deptBreakdown : [];
@@ -1915,23 +1999,37 @@ async function openQuotaBudgetModal() {
         return Swal.fire('權限限制', '僅限總經理／副總身分調整額度上限', 'warning');
     }
     const g = (quotaCache && quotaCache.gemini) || { dailyRequestLimit: 1500, monthlyBudgetTwd: 1500 };
+    const m = (quotaCache && quotaCache.muse) || { monthlyLimit: 300 };
+    const ag = (quotaCache && quotaCache.antigravity) || { monthlyTaskLimit: 200, manualRemainingPct: null };
     const { value: formValues } = await Swal.fire({
-        title: '⚙️ 調整 Google AI 額度與預算上限',
+        title: '⚙️ 調整 4 大平台額度與預算上限',
         html: `
-            <div style="text-align:left;font-size:13px;">
-                <label style="font-weight:800;display:block;margin-bottom:4px;">每日呼叫次數上限（RPD）</label>
-                <input id="swalDailyLimit" type="number" class="swal2-input" style="margin:0 0 12px;width:100%;" value="${Number(g.dailyRequestLimit) || 1500}" min="50" max="1000000">
-                <label style="font-weight:800;display:block;margin-bottom:4px;">每月 Google AI 預算上限（台幣 NT$）</label>
-                <input id="swalMonthlyBudget" type="number" class="swal2-input" style="margin:0;width:100%;" value="${Number(g.monthlyBudgetTwd) || 1500}" min="50" max="500000">
+            <div style="text-align:left;font-size:12.5px;">
+                <label style="font-weight:800;display:block;margin-bottom:3px;">🧠 Google AI 每日呼叫上限（RPD）</label>
+                <input id="swalDailyLimit" type="number" class="swal2-input" style="margin:0 0 10px;width:100%;height:38px;" value="${Number(g.dailyRequestLimit) || 1500}" min="50" max="1000000">
+                <label style="font-weight:800;display:block;margin-bottom:3px;">🧠 Google AI 每月預算上限（台幣 NT$）</label>
+                <input id="swalMonthlyBudget" type="number" class="swal2-input" style="margin:0 0 10px;width:100%;height:38px;" value="${Number(g.monthlyBudgetTwd) || 1500}" min="50" max="500000">
+                <label style="font-weight:800;display:block;margin-bottom:3px;">✨ Meta Muse AI 每月任務額度上限</label>
+                <input id="swalMuseLimit" type="number" class="swal2-input" style="margin:0 0 10px;width:100%;height:38px;" value="${Number(m.monthlyLimit) || 300}" min="10" max="100000">
+                <label style="font-weight:800;display:block;margin-bottom:3px;">🚀 Antigravity 每月 #開發任務上限</label>
+                <input id="swalAgLimit" type="number" class="swal2-input" style="margin:0 0 10px;width:100%;height:38px;" value="${Number(ag.monthlyTaskLimit) || 200}" min="10" max="100000">
+                <label style="font-weight:800;display:block;margin-bottom:3px;">🚀 Antigravity 帳號剩餘配額 %（選填 0~100，留空自動用任務數算）</label>
+                <input id="swalAgPct" type="number" class="swal2-input" style="margin:0;width:100%;height:38px;" placeholder="例如：85" value="${ag.manualRemainingPct !== null && ag.manualRemainingPct !== undefined ? Number(ag.manualRemainingPct) : ''}" min="0" max="100">
             </div>`,
         focusConfirm: false,
         showCancelButton: true,
         confirmButtonText: '儲存設定',
         cancelButtonText: '取消',
-        preConfirm: () => ({
-            dailyRequestLimit: Number(document.getElementById('swalDailyLimit').value),
-            monthlyBudgetTwd: Number(document.getElementById('swalMonthlyBudget').value)
-        })
+        preConfirm: () => {
+            const rawPct = document.getElementById('swalAgPct').value.trim();
+            return {
+                dailyRequestLimit: Number(document.getElementById('swalDailyLimit').value),
+                monthlyBudgetTwd: Number(document.getElementById('swalMonthlyBudget').value),
+                museMonthlyLimit: Number(document.getElementById('swalMuseLimit').value),
+                antigravityMonthlyTaskLimit: Number(document.getElementById('swalAgLimit').value),
+                antigravityManualRemainingPct: rawPct === '' ? null : Number(rawPct)
+            };
+        }
     });
     if (!formValues) return;
     try {
